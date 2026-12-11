@@ -6,13 +6,22 @@ Petite appli web (installable sur téléphone) pour la cellule G5 : réunions du
 
 ## Ce qu'elle fait
 
-| Onglet | Contenu |
+À l'ouverture, trois grands modes, avec leur état en direct :
+
+| Mode | Ce qu'on voit |
 |---|---|
-| Aujourd'hui | Pour chacun : réunion en cours, suivante, prochaine chose à rendre ; battle rhythm du jour |
-| Tâches | Chaque tâche avec une bascule **Pas fait** (gauche) / **Fait** (droite) ; rouge = en retard, or = moins de 24 h |
-| Bilan | % fait pour la cellule et par personne, tâches en retard, tâches des 48 h |
-| Rappels | Fichier agenda `.ics` (fiable), notifications de l'appli, installation |
-| Filtre (en haut) | Tous / Simon / Alexandre / Florian, mémorisé sur le téléphone. Choisir son prénom avant de cocher : la coche est signée. |
+| **MEDOT** | Frise des phases (MEDOT V2022) jusqu'à l'OPORD 2 DIV, phase en cours, grandes réunions (orientation, synthèse, DB, back-brief), tâches |
+| **ATO** | CONOPS 6005 à 6009 (remis, prochain, en retard), « Prêt pour demain ? », rythme ATO (PUB, TWG, TDB) |
+| **Assessment** | Prochain point 8.2 au BUB, contenu (effets, points de décision, critères), « Prêt pour demain ? », points jour par jour |
+
+| Autre | Rôle |
+|---|---|
+| Prêt pour demain ? | Les échéances et préparations ATO et assessment de demain : tout est-il fait ? |
+| Revue ⇆ | Chacun passe ses tâches d'aujourd'hui et de demain en cartes : **glisser à droite = fait, à gauche = pas fait** |
+| Agenda | Battle rhythm jour par jour |
+| Bilan | % fait par mode et par personne, retards, 48 h à venir |
+| Rappels | Réglables par chacun : heure du rappel « Prêt pour demain ? », délai avant réunion, délai avant échéance ; fichier agenda `.ics` |
+| QR ⇄ | Dans chaque mode : partage des coches sans réseau entre deux téléphones |
 
 ## Installer sur son téléphone
 

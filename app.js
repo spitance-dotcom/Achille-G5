@@ -1,128 +1,107 @@
-// Battle rhythm G5 · appli statique. Les données sont dans data.json.
+// G5 · ACHILLE 2 · appli statique. Toutes les données sont dans data.json.
 (() => {
   "use strict";
   const $ = (s) => document.querySelector(s);
+  const $$ = (s) => document.querySelectorAll(s);
   const pad = (n) => String(n).padStart(2, "0");
   const iso = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
   const hm = (d) => `${pad(d.getHours())}:${pad(d.getMinutes())}`;
   const JOURS = ["dim.", "lun.", "mar.", "mer.", "jeu.", "ven.", "sam."];
   const jourCourt = (d) => `${JOURS[d.getDay()]} ${pad(d.getDate())}/${pad(d.getMonth() + 1)}`;
+  const jj = (j) => { const d = dateLocale(j); return `${pad(d.getDate())}/${pad(d.getMonth() + 1)}`; };
   const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
   const dateLocale = (j, h) => new Date(`${j}T${h || "00:00"}:00`);
+  const pluriel = (n, mot) => `${n} ${mot}${n > 1 ? "s" : ""}`;
 
   let D = null;
   let filtre = localStorage.getItem("g5-filtre") || "tous";
   let jourChoisi = null;
-  let vueTaches = "afaire";
-  let ongletActif = localStorage.getItem("g5-onglet") || "o-jour";
-  // État des tâches : { id: { fait, par, quand } }. Local, ou partagé si partage_url est renseigné.
+  let vue = "accueil";
   let etats = JSON.parse(localStorage.getItem("g5-etats") || "{}");
+  let enAttente = JSON.parse(localStorage.getItem("g5-en-attente") || "[]");
   let partageOk = null;
 
-  const personne = (id) => D.personnes.find((p) => p.id === id) || { id, nom: id, couleur: "#888" };
+  const VUES = {
+    accueil: { titre: "G5 · ACHILLE 2" },
+    medot: { titre: "MEDOT 2 DIV", couleur: "var(--medot)" },
+    ato: { titre: "ATO · CONOPS", couleur: "var(--ato)" },
+    assessment: { titre: "Assessment", couleur: "var(--assessment)" },
+    agenda: { titre: "Battle rhythm" },
+    taches: { titre: "Toutes les tâches" },
+    bilan: { titre: "Bilan" },
+    rappels: { titre: "Rappels et partage" },
+    revue: { titre: "Revue de mes tâches" },
+  };
+
+  const personne = (id) => D.personnes.find((p) => p.id === id) || { id, nom: id || "?", couleur: "#888" };
   const concerne = (liste) => filtre === "tous" || (liste || []).includes(filtre);
   const tags = (ids) => `<span class="qui">${(ids || []).map((id) => { const p = personne(id); return `<span class="tag" style="--c:${p.couleur}">${esc(p.nom)}</span>`; }).join("")}</span>`;
   const idTache = (e) => e.id || `${e.date}-${e.titre}`;
+  const tacheParId = (id) => D.echeances.find((e) => idTache(e) === id);
   const estFaite = (e) => { const s = etats[idTache(e)]; return s ? !!s.fait : !!e.fait; };
   const limite = (e) => dateLocale(e.date, e.heure || "23:59");
   const triTaches = (a, b) => (a.date + (a.heure || "99")).localeCompare(b.date + (b.heure || "99"));
-
-  function joursExercice() {
-    const out = [];
-    const d = dateLocale(D.exercice.debut), fin = dateLocale(D.exercice.fin);
-    while (d <= fin) { out.push(iso(d)); d.setDate(d.getDate() + 1); }
-    return out;
-  }
-
-  function reunions() {
-    const out = [];
-    for (const j of joursExercice()) {
-      for (const r of D.battle_rhythm) {
-        if (!r.heure) continue;
-        const debut = dateLocale(j, r.heure);
-        const fin = new Date(debut.getTime() + (r.duree || 60) * 60000);
-        out.push({ ...r, jour: j, debut, fin, cle: `${j}-${r.heure}-${r.titre}` });
-      }
-    }
-    return out;
-  }
+  const auj = () => iso(new Date());
+  const demainDe = (now) => { const d = new Date(now); d.setDate(d.getDate() + 1); return iso(d); };
+  const reglages = () => ({ actif_pret: true, actif_reunion: true, actif_echeance: true, ...(D.rappels_defaut || {}), ...JSON.parse(localStorage.getItem("g5-rappels") || "{}") });
+  const MODES_LIB = { medot: "MEDOT", ato: "ATO", assessment: "Assessment", general: "Divers" };
 
   function delai(ms) {
     const min = Math.round(ms / 60000);
+    if (min < 0) return "passé";
     if (min < 60) return `dans ${min} min`;
     const h = Math.floor(min / 60), m = min % 60;
     if (h < 24) return `dans ${h} h${m ? " " + pad(m) : ""}`;
-    return `dans ${Math.round(h / 24)} j`;
+    const j = Math.round(h / 24);
+    return j === 1 ? "demain" : `dans ${j} j`;
   }
-
   function libelleDate(e) {
     if (e.libelle_date) return e.libelle_date;
     return `${jourCourt(dateLocale(e.date))}${e.heure ? " " + e.heure.replace(":", "") : ""}`;
   }
 
-  // ---------- En-tête ----------
-  function rendrePersonnes() {
-    const opts = [{ id: "tous", nom: "Tous" }, ...D.personnes];
-    $("#personnes").innerHTML = opts.map((p) =>
-      `<button class="chip ${filtre === p.id ? "actif" : ""}" data-id="${p.id}">${p.couleur ? `<span class="pastille" style="background:${p.couleur}"></span>` : ""}${esc(p.nom)}</button>`).join("");
-    $("#personnes").querySelectorAll(".chip").forEach((b) => b.onclick = () => {
-      filtre = b.dataset.id; localStorage.setItem("g5-filtre", filtre); toutRendre();
-    });
+  function joursExercice() {
+    const out = [], d = dateLocale(D.exercice.debut), fin = dateLocale(D.exercice.fin);
+    while (d <= fin) { out.push(iso(d)); d.setDate(d.getDate() + 1); }
+    return out;
+  }
+  function reunions() {
+    const out = [];
+    for (const j of joursExercice()) for (const r of D.battle_rhythm) {
+      if (!r.heure) continue;
+      const debut = dateLocale(j, r.heure), fin = new Date(debut.getTime() + (r.duree || 60) * 60000);
+      out.push({ ...r, jour: j, debut, fin, cle: `${j}-${r.heure}-${r.titre}` });
+    }
+    return out;
   }
 
-  function horloge() { const n = new Date(); $("#horloge").textContent = `${jourCourt(n)} · ${hm(n)}`; }
-
-  // ---------- Onglet Aujourd'hui ----------
-  function rendreMaintenant() {
-    const now = new Date();
-    const rs = reunions();
-    const pers = filtre === "tous" ? D.personnes : [personne(filtre)];
-    $("#maintenant").innerHTML = pers.map((p) => {
-      const siennes = rs.filter((r) => r.participants.includes(p.id));
-      const enCours = siennes.find((r) => r.debut <= now && now < r.fin);
-      const suivante = siennes.find((r) => r.debut > now);
-      const ech = D.echeances.filter((e) => !estFaite(e) && e.qui.includes(p.id)).sort(triTaches)[0];
-      let html = `<div class="carte personne" style="--c:${p.couleur}"><div class="nom">${esc(p.nom)}</div><div class="role">${esc(p.role || "")}</div>`;
-      html += enCours
-        ? `<div class="ligne-etat">En ce moment : <b>${esc(enCours.titre)}</b> jusqu'à ${hm(enCours.fin)}</div>`
-        : `<div class="ligne-etat libre">Pas de réunion en ce moment</div>`;
-      if (suivante) html += `<div class="ligne-etat">Ensuite : <b>${esc(suivante.titre)}</b> ${suivante.jour === iso(now) ? "à" : jourCourt(suivante.debut) + " à"} ${hm(suivante.debut)} (${delai(suivante.debut - now)})</div>`;
-      if (ech) html += `<div class="ligne-etat">${limite(ech) < now ? '<span class="c-rouge">En retard</span>' : "À rendre"} : <b>${esc(ech.titre)}</b>, ${esc(libelleDate(ech))}</div>`;
-      return html + "</div>";
-    }).join("");
+  // Tâches quotidiennes d'assessment, générées à partir des jours d'exercice
+  function preparerDonnees() {
+    for (const mode of ["ato", "assessment"]) {
+      (D[mode]?.preparations || []).forEach((p, k) => {
+        for (const j of joursExercice()) {
+          const id = `prep-${mode}-${k}-${j}`;
+          if (!D.echeances.some((e) => e.id === id)) D.echeances.push({ id, date: j, heure: p.heure, titre: p.titre, qui: p.qui, mode });
+        }
+      });
+    }
+    if (D.assessment?.quotidien) {
+      for (const j of joursExercice()) {
+        const id = `ass-${j}`;
+        if (!D.echeances.some((e) => e.id === id))
+          D.echeances.push({ id, date: j, heure: "08:00", titre: "Point 8.2 G5 Assessment au BUB", qui: [D.assessment.presente], mode: "assessment" });
+      }
+    }
   }
 
-  function rendreJours() {
-    const js = joursExercice(), auj = iso(new Date());
-    if (!jourChoisi) jourChoisi = js.includes(auj) ? auj : (auj < js[0] ? js[0] : js[js.length - 1]);
-    $("#jours").innerHTML = js.map((j) => `<button class="chip ${j === jourChoisi ? "actif" : ""}" data-j="${j}">${j === auj ? "Auj." : jourCourt(dateLocale(j))}</button>`).join("");
-    $("#jours").querySelectorAll(".chip").forEach((b) => b.onclick = () => { jourChoisi = b.dataset.j; rendreJours(); rendreJournee(); });
-  }
-
-  function rendreJournee() {
-    const now = new Date();
-    const rs = reunions().filter((r) => r.jour === jourChoisi && concerne(r.participants));
-    $("#journee").innerHTML = rs.length ? rs.map((r) => {
-      const cls = now >= r.fin ? "passe" : now >= r.debut ? "encours" : "";
-      return `<div class="carte reu ${cls}"><div class="h">${r.heure.replace(":", "")}</div><div><b>${esc(r.titre)}</b> · ${esc(r.libelle)}<div class="obj">${esc(r.objet)} · pilote ${esc(r.pilote)}${r.note ? " · " + esc(r.note) : ""}</div>${tags(r.participants)}</div></div>`;
-    }).join("") : `<p class="discret">Aucune réunion pour ce filtre.</p>`;
-    const aCaler = D.battle_rhythm.filter((r) => !r.heure && concerne(r.participants));
-    $("#a-caler").innerHTML = aCaler.map((r) => `<div class="carte"><b>${esc(r.titre)}</b> · ${esc(r.objet)} <span class="discret">(${esc(r.note || "heure à fixer")})</span>${tags(r.participants)}</div>`).join("");
-  }
-
-  // ---------- Onglet Tâches ----------
-  function classeTache(e, now) {
-    if (estFaite(e)) return { cls: "fait", reste: "faite" };
-    const l = limite(e);
-    if (l < now) return { cls: "retard", reste: "en retard" };
-    if (l - now < 24 * 3600e3) return { cls: "bientot", reste: delai(l - now) };
-    return { cls: "", reste: delai(l - now) };
-  }
-
+  // ---------- Composants ----------
   function carteTache(e, now, avecBascule = true) {
-    const { cls, reste } = classeTache(e, now);
-    const f = estFaite(e), s = etats[idTache(e)];
-    const par = f && s && s.par ? `<div class="par">cochée par ${esc(personne(s.par).nom)}${s.quand ? ", " + jourCourt(new Date(s.quand)) + " " + hm(new Date(s.quand)) : ""}</div>` : "";
+    const f = estFaite(e), s = etats[idTache(e)], l = limite(e);
+    let cls = "", reste = "";
+    if (f) { cls = "fait"; reste = "faite"; }
+    else if (l < now) { cls = "retard"; reste = "en retard"; }
+    else { reste = delai(l - now); if (l - now < 24 * 3600e3) cls = "bientot"; }
+    const par = s && s.par ? `<div class="par">${f ? "Fait" : "Pas fait"}, signalé par ${esc(personne(s.par).nom)}${s.quand ? ", " + jourCourt(new Date(s.quand)) + " " + hm(new Date(s.quand)) : ""}</div>` : "";
     return `<div class="carte tache ${cls}">
       <div class="haut"><div class="intitule">${esc(e.titre)}${e.pour ? `<div class="obj">à remettre au ${esc(e.pour)}</div>` : ""}</div>
         <div><div class="quand">${esc(libelleDate(e))}</div><div class="reste">${reste}</div></div></div>
@@ -132,32 +111,393 @@
         <button class="oui ${f ? "on" : ""}" data-fait="1" aria-pressed="${f}">Fait ✓</button></div>` : ""}${par}
     </div>`;
   }
-
-  function rendreTaches() {
-    const now = new Date();
-    const es = D.echeances.filter((e) => concerne(e.qui))
-      .filter((e) => vueTaches === "toutes" || (vueTaches === "faites") === estFaite(e)).sort(triTaches);
-    $("#taches").innerHTML = es.length ? es.map((e) => carteTache(e, now)).join("")
-      : `<p class="discret">${vueTaches === "afaire" ? "Tout est fait pour ce filtre." : "Rien à afficher."}</p>`;
-    $("#taches").querySelectorAll(".bascule button").forEach((b) => b.onclick = () => basculer(b.parentElement.dataset.id, b.dataset.fait === "1"));
-    $("#vue-taches").querySelectorAll(".chip").forEach((c) => c.classList.toggle("actif", c.dataset.v === vueTaches));
-    const nb = D.echeances.filter((e) => concerne(e.qui) && !estFaite(e) && limite(e) < now).length;
-    $("#compteur").hidden = !nb; $("#compteur").textContent = nb;
-    $("#etat-partage").textContent = !D.partage_url
-      ? "Les coches sont enregistrées sur ce téléphone uniquement."
-      : partageOk === false ? "Partage injoignable : coches gardées sur ce téléphone, renvoyées au retour du réseau."
-      : "Coches partagées avec toute la cellule.";
+  function listeTaches(es, now, vide = "Rien pour ce filtre.") {
+    return es.length ? `<div class="liste">${es.sort(triTaches).map((e) => carteTache(e, now)).join("")}</div>` : `<p class="discret">${vide}</p>`;
   }
+  function carteReunion(r, now, avecJour = false) {
+    const cls = r.fin && now >= r.fin ? "passe" : r.debut && now >= r.debut ? "encours" : "";
+    const h = r.heure ? r.heure.replace(":", "") : "à fixer";
+    return `<div class="carte reu ${cls}"><div class="h">${h}${avecJour ? `<small>${jj(r.jour || r.date)}</small>` : ""}</div>
+      <div><b>${esc(r.titre)}</b>${r.libelle ? " · " + esc(r.libelle) : ""}
+      ${r.objet || r.pilote ? `<div class="obj">${esc(r.objet || "")}${r.pilote ? " · pilote " + esc(r.pilote) : ""}${r.note ? " · " + esc(r.note) : ""}</div>` : ""}${tags(r.qui || r.participants)}</div></div>`;
+  }
+  const boutonQr = `<button class="bouton-qr" data-action="qr">QR ⇄</button>`;
+  function bandeau(mode, grand, petit, compte) {
+    return `<div class="bandeau" style="--m:var(--${mode})"><div class="ligne1"><div><div class="petit">${petit[0] || ""}</div><div class="grand">${grand}</div></div>${boutonQr}</div>
+      ${petit[1] ? `<div class="petit" style="margin-top:6px">${petit[1]}</div>` : ""}${compte ? `<span class="compte">${compte}</span>` : ""}</div>`;
+  }
+
+  // ---------- Prêt pour demain ? ----------
+  function pretDemain(modes, now, tous = false) {
+    const dm = demainDe(now);
+    const es = D.echeances.filter((e) => modes.includes(e.mode) && e.date === dm && (tous || concerne(e.qui))).sort(triTaches);
+    return { dm, es, prets: es.filter(estFaite).length };
+  }
+  function blocPret(mode, now) {
+    const { dm, es, prets } = pretDemain([mode], now);
+    if (!es.length) return `<section><h2>Prêt pour demain ?</h2><p class="discret">Rien d'attendu ${jourCourt(dateLocale(dm))}${filtre === "tous" ? "" : " pour " + esc(personne(filtre).nom)}.</p></section>`;
+    const ok = prets === es.length;
+    return `<section><div class="pret ${ok ? "ok" : "ko"}"><div><div class="petit">Prêt pour demain, ${jourCourt(dateLocale(dm))} ?</div>
+      <div class="grand">${ok ? "✓ Tout est prêt" : `${es.length - prets} sur ${es.length} pas encore prêt${es.length - prets > 1 ? "s" : ""}`}</div></div>
+      <a class="bouton-revue" href="#revue">Revue ⇆</a></div>${listeTaches(es, now)}</section>`;
+  }
+
+  let revue = null; // { ids, i, faites, pasFaites }
+  function listeRevue(now) {
+    const fin = dateLocale(demainDe(now), "23:59");
+    return D.echeances.filter((e) => e.qui.includes(filtre) && !estFaite(e) && limite(e) <= fin).sort(triTaches).map(idTache);
+  }
+  function vueRevue(now) {
+    if (filtre === "tous") {
+      return `<section><div class="carte"><h3>Qui es-tu ?</h3><p class="discret">La revue passe en cartes tes tâches d'aujourd'hui et de demain. Choisis ton prénom.</p>
+        <div class="chips">${D.personnes.map((p) => `<button class="chip" data-filtre="${p.id}"><span class="pastille" style="background:${p.couleur}"></span>${esc(p.nom)}</button>`).join("")}</div></div></section>`;
+    }
+    if (!revue || revue.qui !== filtre) revue = { qui: filtre, ids: listeRevue(now), i: 0, faites: 0, pasFaites: 0 };
+    const { ids, i } = revue;
+    if (i >= ids.length) {
+      return `<section><div class="carte fin-revue"><div class="gros">${ids.length ? "Revue terminée" : "Rien à revoir"}</div>
+        <p>${ids.length ? `<b class="c-vert">${revue.faites} fait${revue.faites > 1 ? "s" : ""}</b> · <b class="c-rouge">${revue.pasFaites} pas fait${revue.pasFaites > 1 ? "s" : ""}</b>` : "Toutes tes tâches d'aujourd'hui et de demain sont faites."}</p>
+        <div class="deux-boutons"><button class="principal" data-action="revue-recommencer">Recommencer</button><a class="principal lien-bouton secondaire" href="#accueil">Accueil</a></div></div></section>`;
+    }
+    const e = tacheParId(ids[i]);
+    const l = limite(e), retard = l < now;
+    const pile = ids.slice(i + 1, i + 3).map((_, k) => `<div class="carte-fond" style="--k:${k + 1}"></div>`).reverse().join("");
+    return `<section><div class="discret centre-txt">${i + 1} / ${ids.length} · glisse à droite si c'est fait, à gauche sinon</div>
+      <div class="pile">${pile}
+        <div class="swipe-carte" id="swipe" style="--m:var(--${e.mode === "general" ? "or" : e.mode})">
+          <div class="tampon oui">FAIT</div><div class="tampon non">PAS FAIT</div>
+          <div class="mode-tag">${MODES_LIB[e.mode] || ""}</div>
+          <div class="swipe-titre">${esc(e.titre)}</div>
+          ${e.pour ? `<div class="obj">à remettre au ${esc(e.pour)}</div>` : ""}
+          <div class="swipe-quand ${retard ? "c-rouge" : ""}">${esc(libelleDate(e))}<br><small>${retard ? "en retard" : delai(l - now)}</small></div>
+          ${tags(e.qui)}
+        </div></div>
+      <div class="boutons-swipe"><button class="rond non" data-action="swipe-non" aria-label="Pas fait">✕</button><button class="rond oui" data-action="swipe-oui" aria-label="Fait">✓</button></div></section>`;
+  }
+  function decider(fait) {
+    if (!revue) return;
+    const id = revue.ids[revue.i];
+    const c = $("#swipe");
+    const suite = () => {
+      revue.i++; fait ? revue.faites++ : revue.pasFaites++;
+      basculer(id, fait);
+    };
+    if (c) { c.style.transition = "transform .22s ease-in"; c.style.transform = `translateX(${fait ? 140 : -140}%) rotate(${fait ? 18 : -18}deg)`; setTimeout(suite, 200); }
+    else suite();
+  }
+  // Glisser la carte
+  let glisse = null;
+  document.addEventListener("pointerdown", (ev) => {
+    const c = ev.target.closest("#swipe"); if (!c) return;
+    glisse = { x: ev.clientX, y: ev.clientY, c, dx: 0 }; c.setPointerCapture?.(ev.pointerId); c.style.transition = "none";
+  });
+  document.addEventListener("pointermove", (ev) => {
+    if (!glisse) return;
+    glisse.dx = ev.clientX - glisse.x;
+    const dy = (ev.clientY - glisse.y) * 0.2;
+    glisse.c.style.transform = `translate(${glisse.dx}px,${dy}px) rotate(${glisse.dx / 18}deg)`;
+    glisse.c.style.setProperty("--oui", Math.max(0, Math.min(1, glisse.dx / 90)));
+    glisse.c.style.setProperty("--non", Math.max(0, Math.min(1, -glisse.dx / 90)));
+  });
+  const finGlisse = () => {
+    if (!glisse) return;
+    const { dx, c } = glisse; glisse = null;
+    if (Math.abs(dx) > 90) return decider(dx > 0);
+    c.style.transition = "transform .2s"; c.style.transform = ""; c.style.setProperty("--oui", 0); c.style.setProperty("--non", 0);
+  };
+  document.addEventListener("pointerup", finGlisse);
+  document.addEventListener("pointercancel", finGlisse);
+
+  // ---------- État de chaque mode (sert à l'accueil et aux vues) ----------
+  function etatMedot(now) {
+    const ph = D.medot.phases, j = iso(now);
+    let i = ph.findIndex((p) => j >= p.debut && j <= p.fin && !(ph.indexOf(p) < ph.length - 1 && ph[ph.indexOf(p) + 1].debut === j && j > p.debut));
+    // Plusieurs phases le même jour : on prend la dernière commencée dont l'étape-clé n'est pas cochée
+    const duJour = ph.map((p, k) => ({ p, k })).filter(({ p }) => j >= p.debut && j <= p.fin);
+    if (duJour.length) i = duJour[0].k;
+    if (duJour.length > 1) {
+      const db = tacheParId("12-15-db-medot-2-div");
+      i = duJour.find(({ p }) => p.id === "decision") && db && estFaite(db) ? duJour[duJour.length - 1].k : duJour[0].k;
+    }
+    const avant = j < ph[0].debut, apres = j > ph[ph.length - 1].fin;
+    if (avant) i = -1; if (apres) i = ph.length;
+    const prochaine = D.medot.reunions.map((r) => ({ ...r, quand: dateLocale(r.date, r.heure || "23:59") })).filter((r) => r.quand >= now || (!r.heure && r.date >= j)).sort((a, b) => a.quand - b.quand)[0];
+    return { i, avant, apres, prochaine };
+  }
+  function etatAto(now) {
+    const liste = D.ato.liste.map((a) => {
+      const t = a.tache && tacheParId(a.tache);
+      const l = dateLocale(a.remis, "08:00");
+      const statut = a.non_joue ? "nj" : t && estFaite(t) ? "remis" : l < now ? "retard" : "attente";
+      return { ...a, t, l, statut };
+    });
+    const prochain = liste.find((a) => a.statut === "attente");
+    if (prochain) prochain.statut = "prochain";
+    const joues = liste.filter((a) => !a.non_joue);
+    return { liste, prochain, remis: joues.filter((a) => a.statut === "remis").length, total: joues.length, retard: joues.filter((a) => a.statut === "retard").length };
+  }
+  function etatAssessment(now) {
+    const es = D.echeances.filter((e) => e.mode === "assessment" && String(e.id).startsWith("ass-")).sort(triTaches);
+    const prochain = es.find((e) => !estFaite(e) && limite(e) >= now);
+    return { es, prochain, faits: es.filter(estFaite).length, total: es.length };
+  }
+
+  // ---------- Vues ----------
+  function vueAccueil(now) {
+    const m = etatMedot(now), a = etatAto(now), s = etatAssessment(now);
+    const ph = D.medot.phases;
+    const phaseTxt = m.avant ? `Démarre le ${jj(ph[0].debut)}` : m.apres ? "Terminée" : `<b>${esc(ph[m.i].nom)}</b>`;
+    const jaugeM = ph.map((p, k) => `<i class="${k < m.i ? "ok" : k === m.i ? "cours" : ""}"></i>`).join("");
+    const jaugeA = a.liste.filter((x) => !x.non_joue).map((x) => `<i class="${x.statut === "remis" ? "ok" : x.statut === "prochain" ? "cours" : ""}"></i>`).join("");
+    const jaugeS = s.es.map((e) => `<i class="${estFaite(e) ? "ok" : e === s.prochain ? "cours" : ""}"></i>`).join("");
+    const retards = D.echeances.filter((e) => concerne(e.qui) && !estFaite(e) && limite(e) < now).length;
+    return `
+      <div class="modes">
+        <a class="mode" href="#medot" style="--m:var(--medot)"><div class="nom-mode">MEDOT</div><div class="sous">${esc(D.medot.but)}</div>
+          <div class="etat">Phase : ${phaseTxt}</div>
+          ${m.prochaine ? `<div class="etat discret">Ensuite : ${esc(m.prochaine.titre)}, ${jj(m.prochaine.date)}${m.prochaine.heure ? " " + m.prochaine.heure.replace(":", "") : ""}</div>` : ""}
+          <div class="mini-jauge">${jaugeM}</div></a>
+        <a class="mode" href="#ato" style="--m:var(--ato)"><div class="nom-mode">ATO</div><div class="sous">Un CONOPS par jour pour J+5, remis au G35 à 0800</div>
+          <div class="etat">${a.prochain ? `Prochain : <b>CONOPS ${a.prochain.num}</b>, ${jj(a.prochain.remis)} 0800 (${delai(a.prochain.l - now)})` : "Tous les CONOPS sont remis"}</div>
+          <div class="etat discret">${a.remis}/${a.total} remis${a.retard ? ` · <span class="c-rouge">${a.retard} en retard</span>` : ""}</div>
+          <div class="mini-jauge">${jaugeA}</div></a>
+        <a class="mode" href="#assessment" style="--m:var(--assessment)"><div class="nom-mode">ASSESSMENT</div><div class="sous">Point 8.2 au BUB chaque matin</div>
+          <div class="etat">${s.prochain ? `Prochain : <b>BUB ${jourCourt(dateLocale(s.prochain.date))} 0800</b> (${delai(limite(s.prochain) - now)})` : "Tous les points 8.2 sont faits"}</div>
+          <div class="etat discret">${s.faits}/${s.total} points faits · présente ${esc(personne(D.assessment.presente).nom)}</div>
+          <div class="mini-jauge">${jaugeS}</div></a>
+      </div>
+      ${(() => { const p = pretDemain(["ato", "assessment"], now); if (!p.es.length) return "";
+        const ok = p.prets === p.es.length;
+        return `<section><a class="pret ${ok ? "ok" : "ko"} lien-pret" href="#revue"><div><div class="petit">Prêt pour demain, ${jourCourt(dateLocale(p.dm))} ? ATO et assessment</div>
+          <div class="grand">${ok ? "✓ Tout est prêt" : `${p.es.length - p.prets} sur ${p.es.length} pas encore prêt${p.es.length - p.prets > 1 ? "s" : ""}`}</div></div><span class="bouton-revue">Revue ⇆</span></a></section>`; })()}
+      <section><h2>Maintenant</h2><div class="grille-cartes">${cartesMaintenant(now)}</div></section>
+      <section><div class="raccourcis">
+        <a class="raccourci" href="#taches"><span class="ico">☑</span>Tâches${retards ? ` <span class="pastille-rouge">${retards}</span>` : ""}</a>
+        <a class="raccourci" href="#bilan"><span class="ico">▤</span>Bilan</a>
+        <a class="raccourci" href="#rappels"><span class="ico">🔔</span>Rappels</a>
+        <a class="raccourci" href="#" data-action="qr"><span class="ico">⇄</span>QR</a>
+      </div></section>
+      <p class="discret" style="text-align:center;margin-top:18px">Données du ${D.maj.split("-").reverse().join("/")} · ${esc(D.exercice.note || "")}</p>`;
+  }
+
+  function cartesMaintenant(now) {
+    const rs = reunions();
+    const pers = filtre === "tous" ? D.personnes : [personne(filtre)];
+    return pers.map((p) => {
+      const siennes = rs.filter((r) => r.participants.includes(p.id));
+      const enCours = siennes.find((r) => r.debut <= now && now < r.fin);
+      const suivante = siennes.find((r) => r.debut > now);
+      const ech = D.echeances.filter((e) => !estFaite(e) && e.qui.includes(p.id)).sort(triTaches)[0];
+      let h = `<div class="carte personne" style="--c:${p.couleur}"><div class="nom">${esc(p.nom)}</div><div class="role">${esc(p.role || "")}</div>`;
+      h += enCours ? `<div class="ligne-etat">En ce moment : <b>${esc(enCours.titre)}</b> jusqu'à ${hm(enCours.fin)}</div>` : `<div class="ligne-etat libre">Pas de réunion en ce moment</div>`;
+      if (suivante) h += `<div class="ligne-etat">Ensuite : <b>${esc(suivante.titre)}</b> ${suivante.jour === iso(now) ? "à" : jourCourt(suivante.debut) + " à"} ${hm(suivante.debut)}</div>`;
+      if (ech) h += `<div class="ligne-etat">${limite(ech) < now ? '<span class="c-rouge">En retard</span>' : "À rendre"} : <b>${esc(ech.titre)}</b>, ${esc(libelleDate(ech))}</div>`;
+      return h + "</div>";
+    }).join("");
+  }
+
+  function rythmeMode(mode, now) {
+    const j = joursExercice().includes(iso(now)) ? iso(now) : null;
+    const lignes = D.battle_rhythm.filter((r) => (r.modes || []).includes(mode) && concerne(r.participants)).map((r) => {
+      if (!j || !r.heure) return { ...r };
+      const debut = dateLocale(j, r.heure); return { ...r, debut, fin: new Date(debut.getTime() + (r.duree || 60) * 60000) };
+    });
+    return `<div class="liste">${lignes.map((r) => carteReunion(r, now)).join("")}</div>`;
+  }
+
+  function vueMedot(now) {
+    const m = etatMedot(now), ph = D.medot.phases;
+    const cours = ph[m.i];
+    const grand = m.avant ? `Démarre le ${jj(ph[0].debut)}` : m.apres ? "MEDOT terminée" : esc(cours.nom);
+    const petit = [m.avant || m.apres ? "MEDOT 2 DIV" : `Phase en cours · ${m.i + 1}/${ph.length}`, cours ? esc(cours.objet) : esc(D.medot.but)];
+    const prochaine = m.prochaine ? `${m.prochaine.titre} · ${jourCourt(dateLocale(m.prochaine.date))}${m.prochaine.heure ? " " + m.prochaine.heure.replace(":", "") : ", heure à fixer"}` : "";
+    const frise = ph.map((p, k) => {
+      const cls = k < m.i ? "faite" : k === m.i ? "cours" : "";
+      const dates = p.debut === p.fin ? jourCourt(dateLocale(p.debut)) : `${jourCourt(dateLocale(p.debut))} → ${jourCourt(dateLocale(p.fin))}`;
+      return `<div class="phase ${cls}"><div class="rail"><div class="point"></div><div class="trait"></div></div>
+        <div class="corps"><div class="carte"><div class="dates">${dates}</div><b>${esc(p.nom)}</b>${k === m.i ? '<span class="etiquette">en cours</span>' : ""}
+        <div class="obj">${esc(p.objet)}</div>${k === m.i || cls === "" ? `<ul>${p.etapes.map((x) => `<li>${esc(x)}</li>`).join("")}</ul>` : ""}</div></div></div>`;
+    }).join("");
+    const reus = D.medot.reunions.filter((r) => concerne(r.qui)).map((r) => {
+      const debut = r.heure ? dateLocale(r.date, r.heure) : null;
+      return { ...r, jour: r.date, debut, fin: debut ? new Date(debut.getTime() + 90 * 60000) : r.date < iso(now) ? new Date(0) : null };
+    });
+    const taches = D.echeances.filter((e) => e.mode === "medot" && concerne(e.qui));
+    return bandeau("medot", grand, petit, prochaine ? "Prochaine : " + esc(prochaine) : "") + `
+      <section><h2>Planning jusqu'à l'OPORD 2 DIV</h2><div class="frise">${frise}</div>
+        <p class="discret">${esc(D.medot.note || "")}</p></section>
+      <section><h2>Grandes réunions MEDOT</h2><div class="liste">${reus.map((r) => carteReunion(r, now, true)).join("") || '<p class="discret">Aucune pour ce filtre.</p>'}</div></section>
+      <section><h2>Tâches MEDOT</h2>${listeTaches(taches, now)}</section>
+      <section><h2>Dans le battle rhythm</h2>${rythmeMode("medot", now)}</section>`;
+  }
+
+  function vueAto(now) {
+    const a = etatAto(now);
+    const LIB = { remis: "REMIS", retard: "EN RETARD", prochain: "PROCHAIN", attente: "À VENIR", nj: "NON JOUÉ" };
+    const cartes = a.liste.map((x) => `<div class="carte ato-carte ${x.non_joue ? "nj" : ""}"><span class="statut ${x.statut}">${LIB[x.statut]}</span>
+      <div class="num">${esc(x.num)}</div>
+      <dl><dt>Jour ATO</dt><dd>${jj(x.jour)}</dd><dt>Conçu le</dt><dd>${jj(x.concu)}</dd><dt>Remis</dt><dd>${jj(x.remis)} 0800</dd></dl>${tags([x.pilote])}</div>`).join("");
+    const grand = a.prochain ? `CONOPS ${esc(a.prochain.num)}` : "Tous remis";
+    const petit = [a.prochain ? "Prochain à remettre au G35" : "ATO", a.prochain ? `Remis ${jourCourt(dateLocale(a.prochain.remis))} 0800 · conçu le ${jj(a.prochain.concu)} · ${esc(personne(a.prochain.pilote).nom)}` : esc(D.ato.regle)];
+    const autres = D.echeances.filter((e) => e.mode === "ato" && concerne(e.qui));
+    return bandeau("ato", grand, petit, a.prochain ? delai(a.prochain.l - now) : `${a.remis}/${a.total} remis`) + blocPret("ato", now) + `
+      <section><div class="entete-section"><h2>Les CONOPS du G5</h2><span class="discret">${a.remis}/${a.total} remis</span></div>
+        <div class="grille-ato">${cartes}</div><p class="discret">${esc(D.ato.regle)} ${esc(D.ato.note || "")}</p></section>
+      <section><h2>Cocher un CONOPS remis</h2>${listeTaches(autres, now)}</section>
+      <section><h2>Dans le battle rhythm</h2>${rythmeMode("ato", now)}</section>`;
+  }
+
+  function vueAssessment(now) {
+    const s = etatAssessment(now);
+    const grand = s.prochain ? `BUB ${jourCourt(dateLocale(s.prochain.date))} 0800` : "Tous faits";
+    const petit = ["Prochain point 8.2", `Présenté par ${esc(personne(D.assessment.presente).nom)} · ${s.faits}/${s.total} faits`];
+    const contenu = D.assessment.contenu.map((c) => `<div class="carte"><b>${esc(c.titre)}</b><span>${esc(c.detail)}</span></div>`).join("");
+    return bandeau("assessment", grand, petit, s.prochain ? delai(limite(s.prochain) - now) : "") + blocPret("assessment", now) + `
+      <section><h2>Contenu du point 8.2</h2><div class="grille-contenu">${contenu}</div></section>
+      <section><h2>Points 8.2, jour par jour</h2>${listeTaches(s.es.filter((e) => concerne(e.qui)), now, "Le point 8.2 est porté par " + esc(personne(D.assessment.presente).nom) + ".")}</section>
+      <section><h2>Dans le battle rhythm</h2>${rythmeMode("assessment", now)}</section>`;
+  }
+
+  function vueAgenda(now) {
+    const js = joursExercice();
+    if (!jourChoisi) jourChoisi = js.includes(auj()) ? auj() : (auj() < js[0] ? js[0] : js[js.length - 1]);
+    const chips = js.map((j) => `<button class="chip ${j === jourChoisi ? "actif" : ""}" data-jour="${j}">${j === auj() ? "Auj." : jourCourt(dateLocale(j))}</button>`).join("");
+    const rs = reunions().filter((r) => r.jour === jourChoisi && concerne(r.participants));
+    const aCaler = D.battle_rhythm.filter((r) => !r.heure && concerne(r.participants));
+    return `<section><div class="chips defile">${chips}</div></section>
+      <section><div class="liste">${rs.map((r) => carteReunion(r, now)).join("") || '<p class="discret">Aucune réunion pour ce filtre.</p>'}</div></section>
+      ${aCaler.length ? `<section><h2>À caler</h2><div class="liste">${aCaler.map((r) => carteReunion(r, now)).join("")}</div></section>` : ""}`;
+  }
+
+  let vueTaches = "afaire";
+  function vueToutesTaches(now) {
+    const es = D.echeances.filter((e) => concerne(e.qui)).filter((e) => vueTaches === "toutes" || (vueTaches === "faites") === estFaite(e));
+    const chip = (v, t) => `<button class="chip petit ${vueTaches === v ? "actif" : ""}" data-vt="${v}">${t}</button>`;
+    return `<section><div class="entete-section"><h2>${es.length} tâche${es.length > 1 ? "s" : ""}</h2><div class="chips">${chip("afaire", "À faire")}${chip("toutes", "Toutes")}${chip("faites", "Faites")}</div></div>
+      <p class="discret">${texteEtatPartage()}</p>${listeTaches(es, now, vueTaches === "afaire" ? "Tout est fait pour ce filtre." : "Rien à afficher.")}</section>`;
+  }
+
+  function chiffres(liste, now) {
+    const faites = liste.filter(estFaite).length, retard = liste.filter((e) => !estFaite(e) && limite(e) < now).length;
+    return { total: liste.length, faites, retard, afaire: liste.length - faites - retard };
+  }
+  const pct = (c) => c.total ? Math.round(100 * c.faites / c.total) : 0;
+  const grilleChiffres = (c) => `<div class="grille-chiffres"><div><b class="c-vert">${c.faites}</b><span>faites</span></div><div><b class="c-or">${c.afaire}</b><span>à venir</span></div><div><b class="c-rouge">${c.retard}</b><span>en retard</span></div></div>`;
+
+  function vueBilan(now) {
+    const liste = D.echeances.filter((e) => concerne(e.qui));
+    const g = chiffres(liste, now);
+    const MODES = [["medot", "MEDOT"], ["ato", "ATO"], ["assessment", "Assessment"], ["general", "Divers"]];
+    const lignes = MODES.map(([m, t]) => { const c = chiffres(liste.filter((e) => (e.mode || "general") === m), now); return c.total ? `<tr><td>${t}</td><td class="c-vert">${c.faites}</td><td class="c-or">${c.afaire}</td><td class="c-rouge">${c.retard}</td><td><b>${pct(c)} %</b></td></tr>` : ""; }).join("");
+    const pers = D.personnes.map((p) => { const c = chiffres(D.echeances.filter((e) => e.qui.includes(p.id)), now);
+      return `<div class="carte personne" style="--c:${p.couleur}"><div style="display:flex;justify-content:space-between"><span class="nom">${esc(p.nom)}</span><b>${pct(c)} %</b></div><div class="jauge"><div style="width:${pct(c)}%"></div></div>${grilleChiffres(c)}</div>`; }).join("");
+    const retard = liste.filter((e) => !estFaite(e) && limite(e) < now).sort(triTaches);
+    const bientot = liste.filter((e) => !estFaite(e) && limite(e) >= now && limite(e) - now < 48 * 3600e3).sort(triTaches);
+    return `<section><div class="carte"><div class="gros">${pct(g)} %</div><div class="discret">${g.faites} tâches faites sur ${g.total}${filtre === "tous" ? "" : " · " + esc(personne(filtre).nom)}</div><div class="jauge"><div style="width:${pct(g)}%"></div></div>${grilleChiffres(g)}</div></section>
+      <section><h2>Par mode</h2><table class="bilan-modes"><thead><tr><th>Mode</th><th>Faites</th><th>À venir</th><th>Retard</th><th>%</th></tr></thead><tbody>${lignes}</tbody></table></section>
+      <section><h2>Par personne</h2><div class="grille-cartes">${pers}</div></section>
+      <section><h2>En retard</h2>${retard.length ? `<div class="liste">${retard.map((e) => carteTache(e, now, false)).join("")}</div>` : '<p class="discret c-vert">Aucune tâche en retard.</p>'}</section>
+      <section><h2>Dans les 48 h</h2>${bientot.length ? `<div class="liste">${bientot.map((e) => carteTache(e, now, false)).join("")}</div>` : '<p class="discret">Rien d\'autre dans les 48 h.</p>'}</section>`;
+  }
+
+  function vueRappels() {
+    const notif = !("Notification" in window) ? "Ce navigateur ne permet pas les notifications. Sur iPhone : installe d'abord l'appli sur l'écran d'accueil."
+      : Notification.permission === "granted" ? `Activées pour : ${filtre === "tous" ? "toute la cellule" : esc(personne(filtre).nom)}.`
+      : Notification.permission === "denied" ? "Refusées dans les réglages du navigateur." : "";
+    const R = reglages();
+    return `<section><div class="grille-cartes">
+      <div class="carte"><h3>Synchro par QR code</h3><p class="discret">Sans réseau. Un téléphone montre son QR, l'autre le scanne ; la coche la plus récente gagne. Puis inversez.</p>
+        <div class="deux-boutons"><button class="principal" data-action="qr-montrer">Montrer mon QR</button><button class="principal secondaire" data-action="qr-scanner">Scanner</button></div>
+        <p class="discret">${texteEtatPartage()}</p></div>
+      <div class="carte"><h3>Dans mon agenda <span class="badge">fiable</span></h3><p class="discret">Réunions et échéances de la personne choisie en haut, avec alarme. Outlook, Google, iPhone.</p>
+        <button class="principal" data-action="ics">Télécharger le fichier agenda (.ics)</button></div>
+      <div class="carte"><h3>Mes rappels</h3>
+        <p class="discret">Réglages propres à ce téléphone${filtre === "tous" ? " (choisis ton prénom en haut pour ne recevoir que les tiens)" : ", pour " + esc(personne(filtre).nom)}.</p>
+        <div class="reglages">
+          <label class="reglage"><input type="checkbox" data-reglage="actif_pret" ${R.actif_pret ? "checked" : ""}><span>« Prêt pour demain ? » chaque jour à</span><input type="time" data-reglage="pret_demain" value="${esc(R.pret_demain)}"></label>
+          <label class="reglage"><input type="checkbox" data-reglage="actif_reunion" ${R.actif_reunion ? "checked" : ""}><span>Réunions, avant le début</span><select data-reglage="reunion_min">${[5, 10, 15, 30].map((n) => `<option value="${n}" ${n === R.reunion_min ? "selected" : ""}>${n} min</option>`).join("")}</select></label>
+          <label class="reglage"><input type="checkbox" data-reglage="actif_echeance" ${R.actif_echeance ? "checked" : ""}><span>Échéances, avant l'heure limite</span><select data-reglage="echeance_h">${[1, 2, 6, 12, 24].map((n) => `<option value="${n}" ${n === R.echeance_h ? "selected" : ""}>${n} h</option>`).join("")}</select></label>
+        </div>
+        ${"Notification" in window && Notification.permission !== "granted" ? '<button class="principal" data-action="notif">Autoriser les notifications</button>' : ""}
+        ${"Notification" in window && Notification.permission === "granted" ? '<button class="principal secondaire" data-action="notif-test">Envoyer une notification test</button>' : ""}
+        <p class="discret">${notif} Les notifications partent si l'appli a été ouverte récemment ; pour une alarme sûre, ajoute aussi le fichier agenda.</p></div>
+      <div class="carte"><h3>Installer sur le téléphone</h3><p class="discret"><b>iPhone :</b> Safari, Partager, « Sur l'écran d'accueil ».<br><b>Android :</b> Chrome, menu ⋮, « Installer l'application ».</p>
+        ${invite ? '<button class="principal" data-action="installer">Installer l\'appli</button>' : ""}</div>
+    </div></section>`;
+  }
+
+  function texteEtatPartage() {
+    if (!D.partage_url) return "Coches enregistrées sur ce téléphone ; partage par QR code.";
+    return partageOk === false ? "Partage en ligne injoignable : coches gardées ici, renvoyées au retour du réseau." : "Coches partagées en ligne avec toute la cellule.";
+  }
+
+  // ---------- Rendu ----------
+  function rendrePersonnes() {
+    const opts = [{ id: "tous", nom: "Tous" }, ...D.personnes];
+    $("#personnes").innerHTML = opts.map((p) => `<button class="chip ${filtre === p.id ? "actif" : ""}" data-filtre="${p.id}">${p.couleur ? `<span class="pastille" style="background:${p.couleur}"></span>` : ""}${esc(p.nom)}</button>`).join("");
+  }
+  function horloge() { const n = new Date(); $("#horloge").textContent = `${jourCourt(n)} · ${hm(n)}`; }
+
+  function rendre() {
+    if (!D) return;
+    const now = new Date();
+    const f = { accueil: vueAccueil, medot: vueMedot, ato: vueAto, assessment: vueAssessment, agenda: vueAgenda, taches: vueToutesTaches, bilan: vueBilan, rappels: vueRappels, revue: vueRevue }[vue] || vueAccueil;
+    const y = window.scrollY;
+    $("#vue").innerHTML = f(now);
+    window.scrollTo(0, y);
+    $("#titre-vue").textContent = VUES[vue]?.titre || "G5";
+    $("#retour").hidden = vue === "accueil";
+    document.documentElement.style.setProperty("--accent", VUES[vue]?.couleur || "var(--or)");
+    $$(".barre-onglets a").forEach((a) => a.classList.toggle("actif", a.dataset.v === vue));
+    rendrePersonnes(); horloge();
+  }
+
+  function router() {
+    const v = location.hash.replace("#", "") || "accueil";
+    const change = v !== vue;
+    vue = VUES[v] ? v : "accueil";
+    if (change && vue === "revue") revue = null;
+    rendre();
+    if (change) window.scrollTo(0, 0);
+  }
+
+  // Délégation des clics
+  document.addEventListener("click", (ev) => {
+    const b = ev.target.closest("[data-filtre],[data-jour],[data-vt],[data-action],.bascule button");
+    if (!b) return;
+    if (b.dataset.filtre) { filtre = b.dataset.filtre; localStorage.setItem("g5-filtre", filtre); rendre(); return; }
+    if (b.dataset.jour) { jourChoisi = b.dataset.jour; rendre(); return; }
+    if (b.dataset.vt) { vueTaches = b.dataset.vt; rendre(); return; }
+    if (b.parentElement?.classList.contains("bascule")) { basculer(b.parentElement.dataset.id, b.dataset.fait === "1"); return; }
+    const a = b.dataset.action;
+    if (a) ev.preventDefault();
+    if (a === "qr") choixQr();
+    else if (a === "qr-montrer") montrerQr();
+    else if (a === "qr-scanner") { fermerFenetre(); scannerQr(); }
+    else if (a === "ics") exporterIcs();
+    else if (a === "notif") activerNotif();
+    else if (a === "installer") invite?.prompt();
+    else if (a === "swipe-oui") decider(true);
+    else if (a === "swipe-non") decider(false);
+    else if (a === "revue-recommencer") { revue = null; rendre(); }
+    else if (a === "notif-test") notifier("Test G5", "Les notifications marchent sur ce téléphone.", "test");
+  });
+  document.addEventListener("change", (ev) => {
+    const r = ev.target.dataset.reglage; if (!r) return;
+    const R = JSON.parse(localStorage.getItem("g5-rappels") || "{}");
+    R[r] = ev.target.type === "checkbox" ? ev.target.checked : ev.target.type === "time" ? ev.target.value : Number(ev.target.value);
+    localStorage.setItem("g5-rappels", JSON.stringify(R));
+  });
+  $("#retour").onclick = () => { location.hash = "#accueil"; };
 
   function basculer(id, fait) {
     etats[id] = { fait, par: filtre !== "tous" ? filtre : "", quand: new Date().toISOString() };
     localStorage.setItem("g5-etats", JSON.stringify(etats));
     envoyer(id);
-    toutRendre();
+    rendre();
   }
 
-  // ---------- Partage (facultatif, Google Apps Script) ----------
-  let enAttente = JSON.parse(localStorage.getItem("g5-en-attente") || "[]");
+  // ---------- Partage en ligne (facultatif, Google Apps Script) ----------
   async function envoyer(id) {
     if (!D.partage_url) return;
     if (!enAttente.includes(id)) enAttente.push(id);
@@ -179,28 +519,24 @@
     if (!D.partage_url) return;
     await viderFile();
     try {
-      const r = await fetch(D.partage_url, { cache: "no-store" });
-      const j = await r.json();
+      const j = await (await fetch(D.partage_url, { cache: "no-store" })).json();
       for (const [id, s] of Object.entries(j.etats || {})) if (!enAttente.includes(id)) etats[id] = s;
       localStorage.setItem("g5-etats", JSON.stringify(etats));
       partageOk = true;
     } catch { partageOk = false; }
-    toutRendre();
+    rendre();
   }
 
   // ---------- Synchro sans réseau par QR code ----------
   // Format : G5Q1:<hash>.<0|1>.<n° personne>.<minute base 36>;...
   const hacher = (str) => { let h = 2166136261; for (let i = 0; i < str.length; i++) { h ^= str.charCodeAt(i); h = Math.imul(h, 16777619); } return (h >>> 0).toString(36); };
   const minute = (q) => Math.floor(new Date(q).getTime() / 60000);
-
   function charge() {
-    const parts = Object.entries(etats).map(([id, s]) => {
+    return "G5Q1:" + Object.entries(etats).map(([id, s]) => {
       const n = D.personnes.findIndex((p) => p.id === s.par);
       return [hacher(id), s.fait ? 1 : 0, n < 0 ? "" : n, minute(s.quand).toString(36)].join(".");
-    });
-    return "G5Q1:" + parts.join(";");
+    }).join(";");
   }
-
   function fusionner(txt) {
     if (!txt.startsWith("G5Q1:")) throw new Error("Ce QR ne vient pas de l'appli G5.");
     const parHash = {};
@@ -212,16 +548,15 @@
       if (!id) continue;
       recues++;
       const m = parseInt(t, 36), loc = etats[id];
-      if (loc && minute(loc.quand) >= m) continue; // la coche locale est aussi récente : on la garde
+      if (loc && minute(loc.quand) >= m) continue;
       const fait = f === "1";
-      if ((loc ? !!loc.fait : !!(D.echeances.find((e) => idTache(e) === id) || {}).fait) !== fait) changees++;
+      if ((loc ? !!loc.fait : !!(tacheParId(id) || {}).fait) !== fait) changees++;
       etats[id] = { fait, par: n === "" ? "" : (D.personnes[+n] || {}).id || "", quand: new Date(m * 60000).toISOString() };
       if (D.partage_url && !enAttente.includes(id)) enAttente.push(id);
     }
     localStorage.setItem("g5-etats", JSON.stringify(etats));
     localStorage.setItem("g5-en-attente", JSON.stringify(enAttente));
-    viderFile();
-    toutRendre();
+    viderFile(); rendre();
     return { recues, changees };
   }
 
@@ -231,29 +566,27 @@
     if (flux) flux.getTracks().forEach((t) => t.stop()), flux = null;
     $("#fenetre").hidden = true; $("#fenetre-corps").innerHTML = "";
   }
-  function ouvrirFenetre(titre, html) {
-    $("#fenetre-titre").textContent = titre; $("#fenetre-corps").innerHTML = html; $("#fenetre").hidden = false;
-  }
+  function ouvrirFenetre(titre, html) { $("#fenetre-titre").textContent = titre; $("#fenetre-corps").innerHTML = html; $("#fenetre").hidden = false; }
+  $("#fenetre-fermer").onclick = fermerFenetre;
+  $("#fenetre").addEventListener("click", (e) => { if (e.target.id === "fenetre") fermerFenetre(); });
 
+  function choixQr() {
+    const nb = Object.keys(etats).length;
+    ouvrirFenetre("Partager par QR code", `<p class="discret">Rapprochez deux téléphones. L'un montre son QR, l'autre le scanne : pour chaque tâche, la coche la plus récente gagne. Puis inversez. ${pluriel(nb, "coche")} sur ce téléphone.</p>
+      <div class="deux-boutons"><button class="principal" data-action="qr-montrer">Montrer mon QR</button><button class="principal secondaire" data-action="qr-scanner">Scanner</button></div>`);
+  }
   function montrerQr() {
     const q = qrcode(0, "M"); q.addData(charge()); q.make();
     const nb = Object.keys(etats).length;
     ouvrirFenetre("Mon QR", `<div class="qr-boite">${q.createSvgTag({ cellSize: 6, margin: 2, scalable: true })}</div>
-      <p class="discret">${nb} coche${nb > 1 ? "s" : ""} de ce téléphone. L'autre téléphone ouvre Tâches, puis « Scanner un QR ». Monte la luminosité si la lecture traîne.</p>
-      <button class="principal secondaire" id="qr-vers-scan">Puis scanner le sien</button>`);
-    $("#qr-vers-scan").onclick = () => { fermerFenetre(); scannerQr(); };
+      <p class="discret">${pluriel(nb, "coche")} de ce téléphone. L'autre téléphone appuie sur « QR ⇄ » puis « Scanner ». Monte la luminosité si la lecture traîne.</p>
+      <button class="principal secondaire" data-action="qr-scanner">Puis scanner le sien</button>`);
   }
-
   async function scannerQr() {
-    if (!navigator.mediaDevices?.getUserMedia) {
-      ouvrirFenetre("Scanner", `<p>La caméra n'est pas disponible ici. Ouvre l'appli depuis son lien https (ou l'icône installée).</p>`); return;
-    }
+    if (!navigator.mediaDevices?.getUserMedia) { ouvrirFenetre("Scanner", `<p>La caméra n'est pas disponible ici. Ouvre l'appli depuis son lien https ou depuis l'icône installée.</p>`); return; }
     ouvrirFenetre("Scanner un QR", `<div class="camera"><video id="video" playsinline muted autoplay></video><div class="viseur"></div></div><p class="discret">Vise le QR de l'autre téléphone.</p>`);
-    try {
-      flux = await navigator.mediaDevices.getUserMedia({ video: { facingMode: "environment" }, audio: false });
-    } catch (e) {
-      $("#fenetre-corps").innerHTML = `<p>Accès à la caméra refusé. Autorise-le dans les réglages du navigateur, puis réessaie.</p>`; return;
-    }
+    try { flux = await navigator.mediaDevices.getUserMedia({ video: { facingMode: "environment" }, audio: false }); }
+    catch { $("#fenetre-corps").innerHTML = `<p>Accès à la caméra refusé. Autorise-le dans les réglages du navigateur, puis réessaie.</p>`; return; }
     const video = $("#video"); video.srcObject = flux; await video.play().catch(() => {});
     const toile = document.createElement("canvas"), ctx = toile.getContext("2d", { willReadFrequently: true });
     const lire = () => {
@@ -270,56 +603,17 @@
     };
     boucle = requestAnimationFrame(lire);
   }
-
   function resultatScan(txt) {
     if (flux) flux.getTracks().forEach((t) => t.stop()), flux = null;
     try {
       const { recues, changees } = fusionner(txt);
       if (navigator.vibrate) navigator.vibrate(80);
-      ouvrirFenetre("Synchro faite", `<p class="resultat">✓ ${recues} coche${recues > 1 ? "s" : ""} reçue${recues > 1 ? "s" : ""}, <b>${changees}</b> tâche${changees > 1 ? "s" : ""} mise${changees > 1 ? "s" : ""} à jour.</p>
+      ouvrirFenetre("Synchro faite", `<p class="resultat">✓ ${pluriel(recues, "coche")} reçue${recues > 1 ? "s" : ""}, <b>${pluriel(changees, "tâche")}</b> mise${changees > 1 ? "s" : ""} à jour.</p>
         <p class="discret">Montre maintenant ton QR à l'autre téléphone pour qu'il reçoive aussi tes coches.</p>
-        <button class="principal" id="qr-retour">Montrer mon QR</button>`);
-      $("#qr-retour").onclick = montrerQr;
+        <button class="principal" data-action="qr-montrer">Montrer mon QR</button>`);
     } catch (e) {
-      ouvrirFenetre("QR non reconnu", `<p>${esc(e.message)}</p><button class="principal" id="qr-reessayer">Réessayer</button>`);
-      $("#qr-reessayer").onclick = () => { fermerFenetre(); scannerQr(); };
+      ouvrirFenetre("QR non reconnu", `<p>${esc(e.message)}</p><button class="principal" data-action="qr-scanner">Réessayer</button>`);
     }
-  }
-
-  // ---------- Onglet Bilan ----------
-  function chiffres(liste, now) {
-    const faites = liste.filter(estFaite).length;
-    const retard = liste.filter((e) => !estFaite(e) && limite(e) < now).length;
-    return { total: liste.length, faites, retard, afaire: liste.length - faites - retard };
-  }
-  const grille = (c) => `<div class="grille-chiffres"><div><b class="c-vert">${c.faites}</b><span>faites</span></div><div><b class="c-or">${c.afaire}</b><span>à venir</span></div><div><b class="c-rouge">${c.retard}</b><span>en retard</span></div></div>`;
-  const pct = (c) => c.total ? Math.round(100 * c.faites / c.total) : 0;
-
-  function rendreBilan() {
-    const now = new Date();
-    const liste = D.echeances.filter((e) => concerne(e.qui));
-    const g = chiffres(liste, now);
-    $("#bilan-global").innerHTML = `<div class="carte"><div class="gros">${pct(g)} %</div><div class="discret">${g.faites} tâches faites sur ${g.total}${filtre === "tous" ? "" : " · " + esc(personne(filtre).nom)}</div><div class="jauge"><div style="width:${pct(g)}%"></div></div>${grille(g)}</div>`;
-    $("#bilan-personnes").innerHTML = D.personnes.map((p) => {
-      const c = chiffres(D.echeances.filter((e) => e.qui.includes(p.id)), now);
-      return `<div class="carte personne" style="--c:${p.couleur}"><div class="haut" style="display:flex;justify-content:space-between"><span class="nom">${esc(p.nom)}</span><b>${pct(c)} %</b></div><div class="jauge"><div style="width:${pct(c)}%"></div></div>${grille(c)}</div>`;
-    }).join("");
-    const retard = liste.filter((e) => !estFaite(e) && limite(e) < now).sort(triTaches);
-    $("#bilan-retard").innerHTML = retard.length ? retard.map((e) => carteTache(e, now, false)).join("") : `<p class="discret c-vert">Aucune tâche en retard.</p>`;
-    const bientot = liste.filter((e) => !estFaite(e) && limite(e) >= now && limite(e) - now < 48 * 3600e3).sort(triTaches);
-    $("#bilan-48h").innerHTML = bientot.length ? bientot.map((e) => carteTache(e, now, false)).join("") : `<p class="discret">Rien d'autre dans les 48 h.</p>`;
-  }
-
-  // ---------- Onglets ----------
-  function montrerOnglet(id) {
-    ongletActif = id; localStorage.setItem("g5-onglet", id);
-    document.querySelectorAll(".onglet").forEach((o) => o.hidden = o.id !== id);
-    document.querySelectorAll(".barre-onglets button").forEach((b) => b.classList.toggle("actif", b.dataset.o === id));
-    window.scrollTo(0, 0);
-  }
-
-  function toutRendre() {
-    rendrePersonnes(); rendreJours(); rendreMaintenant(); rendreJournee(); rendreTaches(); rendreBilan(); horloge(); etatNotif();
   }
 
   // ---------- Export agenda (.ics) ----------
@@ -329,12 +623,10 @@
     "BEGIN:STANDARD", "DTSTART:19701025T030000", "RRULE:FREQ=YEARLY;BYMONTH=10;BYDAY=-1SU", "TZOFFSETFROM:+0200", "TZOFFSETTO:+0100", "TZNAME:CET", "END:STANDARD",
     "BEGIN:DAYLIGHT", "DTSTART:19700329T020000", "RRULE:FREQ=YEARLY;BYMONTH=3;BYDAY=-1SU", "TZOFFSETFROM:+0100", "TZOFFSETTO:+0200", "TZNAME:CEST", "END:DAYLIGHT",
     "END:VTIMEZONE"];
-
   function exporterIcs() {
-    const avance = Number($("#avance").value) || 10;
+    const avance = Number(reglages().reunion_min || 10);
     const stamp = new Date().toISOString().replace(/[-:]/g, "").replace(/\.\d+/, "");
-    const L = ["BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//G5//Battle rhythm//FR", "CALSCALE:GREGORIAN", "METHOD:PUBLISH",
-      `X-WR-CALNAME:G5 ${filtre === "tous" ? "cellule" : personne(filtre).nom}`, ...VTZ];
+    const L = ["BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//G5//Battle rhythm//FR", "CALSCALE:GREGORIAN", "METHOD:PUBLISH", `X-WR-CALNAME:G5 ${filtre === "tous" ? "cellule" : personne(filtre).nom}`, ...VTZ];
     for (const r of reunions().filter((r) => concerne(r.participants))) {
       L.push("BEGIN:VEVENT", `UID:${r.cle.replace(/[^a-z0-9-]/gi, "")}@g5-br`, `DTSTAMP:${stamp}`,
         `DTSTART;TZID=Europe/Paris:${icsDate(r.debut)}`, `DTEND;TZID=Europe/Paris:${icsDate(r.fin)}`,
@@ -342,20 +634,14 @@
         `DESCRIPTION:${icsTxt(`${r.objet}\nPilote : ${r.pilote}\nG5 : ${r.participants.map((id) => personne(id).nom).join(", ")}${r.note ? "\n" + r.note : ""}`)}`,
         "BEGIN:VALARM", "ACTION:DISPLAY", `DESCRIPTION:${icsTxt(r.titre)}`, `TRIGGER:-PT${avance}M`, "END:VALARM", "END:VEVENT");
     }
-    for (const e of D.echeances.filter((e) => !estFaite(e) && concerne(e.qui))) {
+    for (const e of D.echeances.filter((e) => !estFaite(e) && concerne(e.qui) && e.mode !== "assessment")) {
       const uid = `ech-${idTache(e).replace(/[^a-z0-9-]/gi, "").slice(0, 40)}@g5-br`;
       const resume = `À rendre : ${e.titre}${e.libelle_date ? " (" + e.libelle_date + ")" : ""}`;
       const desc = `${e.pour ? "À remettre au " + e.pour + "\n" : ""}Qui : ${e.qui.map((id) => personne(id).nom).join(", ")}`;
       L.push("BEGIN:VEVENT", `UID:${uid}`, `DTSTAMP:${stamp}`);
-      if (e.heure) {
-        const d = dateLocale(e.date, e.heure);
-        L.push(`DTSTART;TZID=Europe/Paris:${icsDate(d)}`, `DTEND;TZID=Europe/Paris:${icsDate(new Date(d.getTime() + 15 * 60000))}`);
-      } else {
-        const d = dateLocale(e.date), f = new Date(d); f.setDate(f.getDate() + 1);
-        L.push(`DTSTART;VALUE=DATE:${iso(d).replace(/-/g, "")}`, `DTEND;VALUE=DATE:${iso(f).replace(/-/g, "")}`);
-      }
-      L.push(`SUMMARY:${icsTxt(resume)}`, `DESCRIPTION:${icsTxt(desc)}`,
-        "BEGIN:VALARM", "ACTION:DISPLAY", `DESCRIPTION:${icsTxt(resume)}`, `TRIGGER:${e.heure ? "-PT12H" : "-PT6H"}`, "END:VALARM", "END:VEVENT");
+      if (e.heure) { const d = dateLocale(e.date, e.heure); L.push(`DTSTART;TZID=Europe/Paris:${icsDate(d)}`, `DTEND;TZID=Europe/Paris:${icsDate(new Date(d.getTime() + 15 * 60000))}`); }
+      else { const d = dateLocale(e.date), f = new Date(d); f.setDate(f.getDate() + 1); L.push(`DTSTART;VALUE=DATE:${iso(d).replace(/-/g, "")}`, `DTEND;VALUE=DATE:${iso(f).replace(/-/g, "")}`); }
+      L.push(`SUMMARY:${icsTxt(resume)}`, `DESCRIPTION:${icsTxt(desc)}`, "BEGIN:VALARM", "ACTION:DISPLAY", `DESCRIPTION:${icsTxt(resume)}`, `TRIGGER:${e.heure ? "-PT12H" : "-PT6H"}`, "END:VALARM", "END:VEVENT");
     }
     L.push("END:VCALENDAR");
     const txt = L.map((l) => l.length <= 74 ? l : l.match(/.{1,60}/g).join("\r\n ")).join("\r\n") + "\r\n";
@@ -367,15 +653,12 @@
   }
 
   // ---------- Notifications locales ----------
-  function etatNotif() {
-    const el = $("#etat-notif");
-    if (!("Notification" in window)) { el.textContent = "Ce navigateur ne permet pas les notifications. Sur iPhone : installe d'abord l'appli sur l'écran d'accueil."; $("#btn-notif").hidden = true; return; }
-    el.textContent = Notification.permission === "granted"
-      ? `Activées pour : ${filtre === "tous" ? "toute la cellule" : personne(filtre).nom}.`
-      : Notification.permission === "denied" ? "Refusées dans les réglages du navigateur." : "";
-    $("#btn-notif").hidden = Notification.permission === "granted";
+  async function activerNotif() {
+    if (!("Notification" in window)) return;
+    const p = await Notification.requestPermission();
+    if (p === "granted") notifier("Rappels activés", "Tu recevras tes rappels sur ce téléphone.", "test");
+    rendre();
   }
-
   async function notifier(titre, corps, tag) {
     try {
       const reg = await navigator.serviceWorker?.getRegistration();
@@ -383,64 +666,46 @@
       new Notification(titre, { body: corps, tag, icon: "icon-192.png" });
     } catch (e) { console.warn(e); }
   }
-
   function verifierRappels() {
-    if (!("Notification" in window) || Notification.permission !== "granted") return;
-    const avance = Number(localStorage.getItem("g5-avance") || 10) * 60000;
-    const now = Date.now();
+    if (!D || !("Notification" in window) || Notification.permission !== "granted") return;
+    const R = reglages(), now = new Date(), t0 = now.getTime();
     const deja = JSON.parse(localStorage.getItem("g5-notifies") || "[]");
-    const ajouter = (k) => { deja.push(k); localStorage.setItem("g5-notifies", JSON.stringify(deja.slice(-300))); };
-    for (const r of reunions()) {
+    const ajouter = (k) => { deja.push(k); localStorage.setItem("g5-notifies", JSON.stringify(deja.slice(-400))); };
+    if (R.actif_reunion) for (const r of reunions()) {
       if (!concerne(r.participants)) continue;
-      const t = r.debut.getTime() - now;
-      if (t > 0 && t <= avance && !deja.includes(r.cle)) {
-        ajouter(r.cle);
-        notifier(`${r.titre} à ${hm(r.debut)}`, `${r.libelle} · ${r.participants.map((id) => personne(id).nom).join(", ")}`, r.cle);
-      }
+      const t = r.debut.getTime() - t0;
+      if (t > 0 && t <= R.reunion_min * 60000 && !deja.includes(r.cle)) { ajouter(r.cle); notifier(`${r.titre} à ${hm(r.debut)}`, `${r.libelle} · ${r.participants.map((id) => personne(id).nom).join(", ")}`, r.cle); }
     }
-    for (const e of D.echeances) {
+    if (R.actif_echeance) for (const e of D.echeances) {
       if (estFaite(e) || !e.heure || !concerne(e.qui)) continue;
-      const k = `ech-${idTache(e)}`;
-      const t = limite(e).getTime() - now;
-      if (t > 0 && t <= 12 * 3600e3 && !deja.includes(k)) {
-        ajouter(k);
-        notifier(`À rendre ${libelleDate(e)}`, `${e.titre} · ${e.qui.map((id) => personne(id).nom).join(", ")}`, k);
+      const k = `ech-${idTache(e)}-${R.echeance_h}`, t = limite(e).getTime() - t0;
+      if (t > 0 && t <= R.echeance_h * 3600e3 && !deja.includes(k)) { ajouter(k); notifier(`À rendre ${libelleDate(e)}`, `${e.titre} · ${e.qui.map((id) => personne(id).nom).join(", ")}`, k); }
+    }
+    if (R.actif_pret && R.pret_demain) {
+      const k = `pret-${iso(now)}`, [h, m] = R.pret_demain.split(":").map(Number);
+      const heure = new Date(now); heure.setHours(h, m, 0, 0);
+      if (now >= heure && t0 - heure.getTime() < 3 * 3600e3 && !deja.includes(k)) {
+        const p = pretDemain(["ato", "assessment"], now);
+        if (p.es.length) { ajouter(k); notifier("Prêt pour demain ?", p.prets === p.es.length ? "Tout est prêt pour demain." : `${p.es.length - p.prets} sur ${p.es.length} pas encore prêt. Ouvre la revue.`, k); }
       }
     }
   }
 
   // ---------- Démarrage ----------
-  async function charger() {
-    const rep = await fetch("data.json", { cache: "no-cache" });
-    D = await rep.json();
-    $("#nom-exercice").textContent = D.exercice.nom;
-    $("#maj").textContent = `Données du ${D.maj.split("-").reverse().join("/")} · ${D.exercice.note || ""}`;
-    toutRendre();
-    recupererPartage();
-  }
-
-  document.querySelectorAll(".barre-onglets button").forEach((b) => b.onclick = () => montrerOnglet(b.dataset.o));
-  $("#vue-taches").querySelectorAll(".chip").forEach((c) => c.onclick = () => { vueTaches = c.dataset.v; rendreTaches(); });
-  $("#btn-ics").onclick = exporterIcs;
-  $("#btn-montrer-qr").onclick = montrerQr;
-  $("#btn-scanner-qr").onclick = scannerQr;
-  $("#fenetre-fermer").onclick = fermerFenetre;
-  window.__g5 = { charge: () => charge(), fusionner: (t) => fusionner(t) }; // pour les tests
-  $("#avance").value = localStorage.getItem("g5-avance") || "10";
-  $("#avance").onchange = (e) => localStorage.setItem("g5-avance", e.target.value);
-  $("#btn-notif").onclick = async () => {
-    const p = await Notification.requestPermission();
-    etatNotif();
-    if (p === "granted") notifier("Rappels activés", `Alerte ${$("#avance").value} min avant chaque réunion.`, "test");
-  };
   let invite = null;
-  window.addEventListener("beforeinstallprompt", (e) => { e.preventDefault(); invite = e; $("#installer").hidden = false; });
-  $("#installer").onclick = () => invite?.prompt();
+  window.addEventListener("beforeinstallprompt", (e) => { e.preventDefault(); invite = e; if (vue === "rappels") rendre(); });
+  window.addEventListener("hashchange", router);
   if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js");
 
-  montrerOnglet(ongletActif);
-  charger().catch((e) => { $("#maintenant").innerHTML = `<p class="discret">Impossible de charger data.json (${esc(e.message)}).</p>`; });
-  setInterval(() => { if (!D) return; horloge(); rendreMaintenant(); rendreJournee(); rendreTaches(); rendreBilan(); verifierRappels(); }, 30000);
+  async function charger() {
+    D = await (await fetch("data.json", { cache: "no-cache" })).json();
+    preparerDonnees();
+    router();
+    recupererPartage();
+  }
+  window.__g5 = { charge: () => charge(), fusionner: (t) => fusionner(t) }; // pour les tests
+  charger().catch((e) => { $("#vue").innerHTML = `<p class="discret">Impossible de charger data.json (${esc(e.message)}).</p>`; });
+  setInterval(() => { if (!D) return; if (!$("#fenetre").hidden) return horloge(); rendre(); verifierRappels(); }, 30000);
   setInterval(() => { if (D && !document.hidden) recupererPartage(); }, 60000);
   document.addEventListener("visibilitychange", () => { if (!document.hidden && D) charger().then(verifierRappels); });
 })();

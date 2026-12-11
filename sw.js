@@ -1,5 +1,5 @@
 // Cache hors ligne. data.json : réseau d'abord, cache en secours.
-const CACHE = "g5-br-v3";
+const CACHE = "g5-br-v5";
 const FICHIERS = ["./", "index.html", "style.css", "app.js", "data.json", "manifest.webmanifest", "icon.svg", "icon-192.png", "icon-512.png", "vendor/qrcode.js", "vendor/jsQR.js"];
 self.addEventListener("install", (e) => { e.waitUntil(caches.open(CACHE).then((c) => c.addAll(FICHIERS))); self.skipWaiting(); });
 self.addEventListener("activate", (e) => {
@@ -18,5 +18,5 @@ self.addEventListener("fetch", (e) => {
 });
 self.addEventListener("notificationclick", (e) => {
   e.notification.close();
-  e.waitUntil(self.clients.matchAll({ type: "window" }).then((cs) => cs.length ? cs[0].focus() : self.clients.openWindow("./")));
+  e.waitUntil(self.clients.matchAll({ type: "window" }).then((cs) => cs.length ? cs[0].focus() : self.clients.openWindow(e.notification.tag && e.notification.tag.startsWith("pret-") ? "./#revue" : "./")));
 });
