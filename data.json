@@ -15,7 +15,7 @@
   "personnes": [
     {"id": "simon", "nom": "Simon", "role": "Chef de cellule", "couleur": "#e8b04b"},
     {"id": "alexandre", "nom": "Alexandre", "role": "Assessment · ATO 6005 à 6007", "couleur": "#4bc0e8"},
-    {"id": "florian", "nom": "Florian", "role": "MEDOT 2 DIV · ATO 6008 et 6009", "couleur": "#7be07b"}
+    {"id": "florian", "nom": "Flo", "role": "MEDOT 2 DIV · ATO 6008 et 6009", "couleur": "#7be07b"}
   ],
   "battle_rhythm": [
     {"heure": "08:00", "duree": 60, "titre": "BUB", "libelle": "Battle Update Briefing", "pilote": "COM DIV", "objet": "Point 8.2 G5 Assessment", "participants": ["simon", "alexandre"], "note": "Alexandre présente", "modes": ["assessment"]},
