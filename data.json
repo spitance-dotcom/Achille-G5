@@ -1,0 +1,49 @@
+{
+  "maj": "2026-12-11",
+  "exercice": {
+    "nom": "ACHILLE 2 · Cellule G5",
+    "debut": "2026-12-13",
+    "fin": "2026-12-17",
+    "note": "Heures locales (A, UTC+1). Durées des réunions estimées."
+  },
+  "personnes": [
+    { "id": "simon", "nom": "Simon", "role": "Chef de cellule", "couleur": "#e8b04b" },
+    { "id": "alexandre", "nom": "Alexandre", "role": "Assessment · ATO 6005 à 6007", "couleur": "#4bc0e8" },
+    { "id": "florian", "nom": "Florian", "role": "MEDOT 2 DIV · ATO 6008 et 6009", "couleur": "#7be07b" }
+  ],
+  "battle_rhythm": [
+    { "heure": "08:00", "duree": 60, "titre": "BUB", "libelle": "Battle Update Briefing", "pilote": "COM DIV",
+      "objet": "Point 8.2 G5 Assessment", "participants": ["simon", "alexandre"], "note": "Alexandre présente" },
+    { "heure": "10:00", "duree": 60, "titre": "PUB", "libelle": "Planning Update Briefing", "pilote": "Chef G35",
+      "objet": "Présenter l'ATO remis au G35", "participants": ["simon"] },
+    { "heure": "11:00", "duree": 60, "titre": "TWG", "libelle": "Targeting Working Group", "pilote": "FSCC",
+      "objet": "Suivre le plan de ciblage à 72 h", "participants": ["simon"] },
+    { "heure": "14:00", "duree": 90, "titre": "OPT", "libelle": "OPT / réunions de méthode", "pilote": "G5",
+      "objet": "Réunions MEDOT 2 DIV avec les correspondants plans", "participants": ["florian", "simon"],
+      "note": "Florian anime, Simon selon besoin" },
+    { "heure": "15:30", "duree": 60, "titre": "TDB", "libelle": "Targeting Decision Board", "pilote": "COS",
+      "objet": "Suivre les décisions de ciblage", "participants": ["simon"] },
+    { "heure": "16:30", "duree": 45, "titre": "Point G5", "libelle": "Point interne G5", "pilote": "Simon",
+      "objet": "Valider les CONOPS du lendemain, point MEDOT, préparer la CUA", "participants": ["simon", "alexandre", "florian"] },
+    { "heure": "17:30", "duree": 60, "titre": "CUA", "libelle": "Commander's Update Assessment", "pilote": "COM DIV",
+      "objet": "Recueillir les décisions du COM DIV", "participants": ["simon"] },
+    { "heure": null, "duree": 30, "titre": "G5 / G35", "libelle": "Point G5 / G35", "pilote": "Simon et chef G35",
+      "objet": "Coordination et passage de consignes", "participants": ["simon"], "note": "Heure à fixer" }
+  ],
+  "echeances": [
+    { "date": "2026-12-10", "titre": "Valider la répartition de la cellule", "qui": ["simon"], "fait": true },
+    { "date": "2026-12-11", "titre": "Identifier les correspondants plans (G2, G4, FSCC, G-ENG, G10)", "qui": ["alexandre"] },
+    { "date": "2026-12-11", "heure": "08:00", "titre": "Emporter les ordinateurs", "qui": ["simon", "alexandre", "florian"] },
+    { "date": "2026-12-12", "libelle_date": "avant le 13/12", "titre": "Caler avec le chef G35 : point G5 / G35, créneau OPT, remise des ATO", "qui": ["simon"] },
+    { "date": "2026-12-12", "libelle_date": "avant le 13/12", "titre": "Caler avec l'adjoint G35 le plan au-delà de 72 h", "qui": ["simon"] },
+    { "date": "2026-12-13", "titre": "Exploiter le FRAGO phase 2 CA", "qui": ["florian"] },
+    { "date": "2026-12-14", "heure": "08:00", "titre": "CONOPS ATO 6005", "pour": "G35", "qui": ["alexandre"] },
+    { "date": "2026-12-15", "heure": "08:00", "titre": "CONOPS ATO 6006", "pour": "G35", "qui": ["alexandre"] },
+    { "date": "2026-12-15", "libelle_date": "15/12, heure à fixer", "titre": "DB MEDOT 2 DIV", "qui": ["florian", "simon", "alexandre"] },
+    { "date": "2026-12-16", "heure": "08:00", "titre": "CONOPS ATO 6007", "pour": "G35", "qui": ["alexandre"] },
+    { "date": "2026-12-16", "libelle_date": "16/12, heure à fixer", "titre": "Back-brief phase 2 au CA", "qui": ["simon"] },
+    { "date": "2026-12-16", "titre": "OPORD 2 DIV (transmis au CA par la CMI)", "qui": ["simon"] },
+    { "date": "2026-12-17", "heure": "08:00", "titre": "CONOPS ATO 6008", "pour": "G35", "qui": ["florian"] },
+    { "date": "2026-12-17", "libelle_date": "après le 16/12", "titre": "Passage de consignes de l'OPORD 2 DIV au G35", "qui": ["simon"] }
+  ]
+}

@@ -1,0 +1,71 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>G5 · Battle rhythm</title>
+<meta name="theme-color" content="#0d1b2a">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icon-192.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="G5 BR">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header>
+  <div class="titre">
+    <h1 id="nom-exercice">Battle rhythm G5</h1>
+    <div id="horloge" class="horloge"></div>
+  </div>
+  <nav id="personnes" class="chips" aria-label="Filtrer par personne"></nav>
+</header>
+
+<main>
+  <section>
+    <h2>Maintenant</h2>
+    <div id="maintenant" class="grille-maintenant"></div>
+  </section>
+
+  <section>
+    <div class="entete-section">
+      <h2>Journée</h2>
+      <div id="jours" class="chips petits"></div>
+    </div>
+    <div id="journee"></div>
+    <div id="a-caler"></div>
+  </section>
+
+  <section>
+    <div class="entete-section">
+      <h2>Échéances</h2>
+      <label class="bascule"><input type="checkbox" id="voir-faites"> afficher les faites</label>
+    </div>
+    <div id="echeances"></div>
+  </section>
+
+  <section>
+    <h2>Rappels</h2>
+    <div class="grille-rappels">
+      <div class="carte">
+        <h3>Dans mon agenda <span class="badge">fiable</span></h3>
+        <p>Ajoute toutes les réunions et échéances de la personne choisie à ton agenda (Outlook, Google, iPhone), avec une alarme avant chaque réunion.</p>
+        <button id="btn-ics">Télécharger le fichier agenda (.ics)</button>
+      </div>
+      <div class="carte">
+        <h3>Notifications de l'appli</h3>
+        <p>Alerte <select id="avance"><option>5</option><option selected>10</option><option>15</option></select> min avant chaque réunion. Marche tant que l'appli est ouverte ou récemment utilisée.</p>
+        <button id="btn-notif">Activer les notifications</button>
+        <p id="etat-notif" class="discret"></p>
+      </div>
+    </div>
+  </section>
+</main>
+
+<footer>
+  <span id="maj"></span> · <a href="#" id="installer" hidden>Installer l'appli</a>
+</footer>
+
+<script src="app.js"></script>
+</body>
+</html>
