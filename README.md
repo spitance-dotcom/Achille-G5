@@ -67,4 +67,4 @@ L'onglet Tâches affiche alors « Coches partagées avec toute la cellule ». Ho
 
 La page est publique. N'y mettre que les prénoms, aucun nom de famille, lieu, ni détail des ordres.
 
-L'appli suit le thème clair ou sombre du téléphone.
+Fond sombre « voie lactée » animé. Le prénom de chacun se choisit une fois dans Réglages (il signe les coches et règle ses rappels). Une tâche échue depuis plus de 2 h sans réponse est acquittée automatiquement ; une tâche marquée « pas fait » reste visible en retard.

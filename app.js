@@ -1,7 +1,7 @@
 // G5 · ACHILLE 2 · appli statique. Toutes les données sont dans data.json.
 (() => {
   "use strict";
-  const VERSION = "2026-12-11 v8";
+  const VERSION = "2026-12-11 v9";
   const $ = (s) => document.querySelector(s);
   const $$ = (s) => document.querySelectorAll(s);
   const pad = (n) => String(n).padStart(2, "0");
@@ -15,7 +15,10 @@
   const pluriel = (n, mot) => `${n} ${mot}${n > 1 ? "s" : ""}`;
 
   let D = null;
-  let filtre = localStorage.getItem("g5-filtre") || "tous";
+  // Plus de filtre global à l'écran : on affiche toute la cellule. « moi » sert à signer les coches et à ses propres rappels.
+  const filtre = "tous";
+  let moi = localStorage.getItem("g5-moi") ?? ((f) => f && f !== "tous" ? f : "")(localStorage.getItem("g5-filtre"));
+  let medotQui = null;
   let jourChoisi = null;
   let vue = "accueil";
   let etats = JSON.parse(localStorage.getItem("g5-etats") || "{}");
@@ -36,17 +39,21 @@
     agenda: { titre: "Battle rhythm" },
     taches: { titre: "Toutes les tâches" },
     bilan: { titre: "Bilan" },
-    rappels: { titre: "Rappels et partage" },
+    rappels: { titre: "Réglages" },
     revue: { titre: "Revue de mes tâches" },
     demain: { titre: "Planifier", couleur: "var(--plan)" },
   };
 
   const personne = (id) => D.personnes.find((p) => p.id === id) || { id, nom: id || "?", couleur: "#888" };
   const concerne = (liste) => filtre === "tous" || (liste || []).includes(filtre);
+  const concerneMoi = (liste) => !moi || (liste || []).includes(moi);
   const tags = (ids) => `<span class="qui">${(ids || []).map((id) => { const p = personne(id); return `<span class="tag" style="--c:${p.couleur}">${esc(p.nom)}</span>`; }).join("")}</span>`;
   const idTache = (e) => e.id || `${e.date}-${e.titre}`;
   const tacheParId = (id) => D.echeances.find((e) => idTache(e) === id);
-  const estFaite = (e) => { const s = etats[idTache(e)]; return s ? !!s.fait : !!e.fait; };
+  // Une tâche échue depuis plus de 2 h sans aucune réponse (ni « fait » ni « pas fait ») est acquittée automatiquement.
+  const GRACE = 2 * 3600e3;
+  const autoAcquittee = (e) => !etats[idTache(e)] && !e.fait && Date.now() - limite(e) > GRACE;
+  const estFaite = (e) => { const s = etats[idTache(e)]; return s ? !!s.fait : !!e.fait || autoAcquittee(e); };
   const limite = (e) => dateLocale(e.date, e.heure || "23:59");
   const triTaches = (a, b) => (a.date + (a.heure || "99")).localeCompare(b.date + (b.heure || "99"));
   const auj = () => iso(new Date());
@@ -121,7 +128,7 @@
     if (f) { cls = "fait"; reste = "faite"; }
     else if (l < now) { cls = "retard"; reste = "en retard"; }
     else { reste = delai(l - now); if (l - now < 24 * 3600e3) cls = "bientot"; }
-    const par = s && s.par ? `<div class="par">${f ? "Fait" : "Pas fait"}, signalé par ${esc(personne(s.par).nom)}${s.quand ? ", " + jourCourt(new Date(s.quand)) + " " + hm(new Date(s.quand)) : ""}</div>` : "";
+    const par = autoAcquittee(e) ? `<div class="par">Acquittée automatiquement (échue sans réponse)</div>` : s && s.par ? `<div class="par">${f ? "Fait" : "Pas fait"}, signalé par ${esc(personne(s.par).nom)}${s.quand ? ", " + jourCourt(new Date(s.quand)) + " " + hm(new Date(s.quand)) : ""}</div>` : "";
     return `<div class="carte tache ${cls} ${avecBascule ? "swipable" : ""}" data-id="${esc(idTache(e))}"><div class="tampon oui">FAIT</div><div class="tampon non">PAS FAIT</div>
       <div class="haut"><div class="intitule">${esc(e.titre)}${e.pour ? `<div class="obj">à remettre au ${esc(e.pour)}</div>` : ""}</div>
         <div><div class="quand">${esc(libelleDate(e))}</div><div class="reste">${reste}</div></div></div>
@@ -194,11 +201,11 @@
   }
 
   function vueRevue(now) {
-    if (filtre === "tous") {
+    if (!moi) {
       return `<section><div class="carte"><h3>Qui es-tu ?</h3><p class="discret">Tes tâches d'aujourd'hui et de demain passent en cartes : glisse à droite si c'est fait, à gauche sinon. Choisis ton prénom.</p>
         <div class="chips">${D.personnes.map((p) => `<button class="chip" data-filtre="${p.id}"><span class="pastille" style="background:${p.couleur}"></span>${esc(p.nom)}</button>`).join("")}</div></div></section>`;
     }
-    return pile(aTraiter(null, now, filtre), now, `Tâches de ${esc(personne(filtre).nom)}`, "Tout est traité jusqu'à demain soir") +
+    return pile(aTraiter(null, now, moi), now, `Tâches de ${esc(personne(moi).nom)}`, "Tout est traité jusqu'à demain soir") +
       `<section><div class="deux-boutons"><button class="principal" data-action="revue-recommencer">Revoir les « pas fait »</button><a class="lien-bouton" href="#accueil">Accueil</a></div></section>`;
   }
 
@@ -332,13 +339,13 @@
   function basculerAffect(cle, pid) {
     const q = new Set(quiActuel(cle));
     q.has(pid) ? q.delete(pid) : q.add(pid);
-    affect[cle] = { qui: D.personnes.map((p) => p.id).filter((id) => q.has(id)), par: filtre !== "tous" ? filtre : "", quand: new Date().toISOString() };
+    affect[cle] = { qui: D.personnes.map((p) => p.id).filter((id) => q.has(id)), par: moi || "", quand: new Date().toISOString() };
     sauverAffect(); appliquer(); rendre();
   }
   function ajouterTache() {
     const titre = $("#aj-titre").value.trim();
     if (!titre) { $("#aj-titre").focus(); return; }
-    perso.push({ id: "p" + Date.now().toString(36) + Math.random().toString(36).slice(2, 5), date: planJour, heure: $("#aj-heure").value || "", titre, mode: $("#aj-mode").value, qui: filtre !== "tous" ? [filtre] : [], quand: new Date().toISOString() });
+    perso.push({ id: "p" + Date.now().toString(36) + Math.random().toString(36).slice(2, 5), date: planJour, heure: $("#aj-heure").value || "", titre, mode: $("#aj-mode").value, qui: moi ? [moi] : [], quand: new Date().toISOString() });
     sauverPerso(); appliquer(); rendre();
   }
   function supprimerTache(id) {
@@ -362,19 +369,26 @@
     const rem = D.ato.liste.filter((x) => x.remis === jour && !x.non_joue).map((x) => { const d = dateLocale(jour, "08:00"); return { debut: new Date(d - 10 * 60000), fin: d, titre: `Remise CONOPS ${x.num}`, court: `▲ ${x.num}`, coul: "var(--or)", qui: [x.pilote] }; });
     return [...trav, ...reu, ...rem].sort((a, b) => a.debut - b.debut);
   }
-  function cadranItems(items, now, live, titre, sousTitre) {
+  function cadranItems(items, now, live, titre, sousTitre, jour, accent = "var(--or)") {
     const C = 180, R = 112, L = 20;
     const ang = (d) => (((d.getHours() % 12) + d.getMinutes() / 60) / 12) * 2 * Math.PI - Math.PI / 2;
     const pt = (a, r) => [C + r * Math.cos(a), C + r * Math.sin(a)];
     const arc = (a1, a2, r) => { const [x1, y1] = pt(a1, r), [x2, y2] = pt(a2, r); const grand = (a2 - a1 + 4 * Math.PI) % (2 * Math.PI) > Math.PI ? 1 : 0; return `M${x1.toFixed(1)} ${y1.toFixed(1)} A${r} ${r} 0 ${grand} 1 ${x2.toFixed(1)} ${y2.toFixed(1)}`; };
     let svg = `<svg viewBox="-50 0 460 360" class="cadran" role="img" aria-label="${esc(titre)}">
-      <defs><filter id="lueur" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="5" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter></defs>
+      <defs><filter id="lueur" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="5" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter>
+        <linearGradient id="halo" x1="0" y1="0" x2="1" y2="1">
+          <stop offset="0"><animate attributeName="stop-color" values="#7c5cff;#28c8ff;#ff5ea8;#7c5cff" dur="14s" repeatCount="indefinite"/></stop>
+          <stop offset=".5" stop-color="transparent"/>
+          <stop offset="1"><animate attributeName="stop-color" values="#28c8ff;#ff5ea8;#7c5cff;#28c8ff" dur="14s" repeatCount="indefinite"/></stop>
+          <animateTransform attributeName="gradientTransform" type="rotate" values="0 .5 .5;360 .5 .5" dur="22s" repeatCount="indefinite"/></linearGradient>
+        <radialGradient id="verre"><stop offset="0" stop-color="rgba(60,64,110,.55)"/><stop offset="1" stop-color="rgba(14,16,34,.75)"/></radialGradient></defs>
+      <circle cx="${C}" cy="${C}" r="${R + L / 2 + 9}" fill="none" stroke="url(#halo)" stroke-width="2.5" class="c-halo"/>
       <circle cx="${C}" cy="${C}" r="${R + L / 2 + 3}" class="c-fond"/>
       <circle cx="${C}" cy="${C}" r="${R}" fill="none" class="c-piste" stroke-width="${L}"/>`;
     for (let k = 0; k < 12; k++) {
       const a = (k / 12) * 2 * Math.PI - Math.PI / 2, h = k < 7 ? k + 12 : k;
       const [x1, y1] = pt(a, R - L / 2 - 2), [x2, y2] = pt(a, R - L / 2 - 8), [tx, ty] = pt(a, R - L / 2 - 20);
-      svg += `<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" class="c-tic"/><text x="${tx}" y="${ty}" class="c-heure">${pad(h)}</text>`;
+      svg += `<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" class="c-tic ${k % 3 ? "" : "fort"}"/>${k % 3 ? "" : `<text x="${tx}" y="${ty}" class="c-heure">${pad(h)}</text>`}`;
     }
     let enCours = null, suivante = null;
     items.forEach((r, idx) => {
@@ -396,21 +410,25 @@
     });
     const h = now.getHours();
     if (live && h >= 7 && h < 19) {
-      const a = ang(now), [x, y] = pt(a, R + L / 2 + 4), [xb, yb] = pt(a + Math.PI, 14);
-      svg += `<line x1="${xb}" y1="${yb}" x2="${x}" y2="${y}" class="c-aiguille"/><circle cx="${x}" cy="${y}" r="5" class="c-point"/><circle cx="${C}" cy="${C}" r="5" class="c-point"/>`;
+      const a = ang(now), [x, y] = pt(a, R + L / 2 + 4), [xb, yb] = pt(a, 64);
+      svg += `<line x1="${xb}" y1="${yb}" x2="${x}" y2="${y}" class="c-aiguille"/><circle cx="${x}" cy="${y}" r="5" class="c-point"/>`;
     }
-    let l1 = "", l2 = "";
-    if (!live) { l1 = sousTitre || ""; l2 = pluriel(items.length, "créneau").replace("créneaus", "créneaux"); }
-    else if (enCours) { l1 = `${enCours.titre}`; l2 = `jusqu'à ${hm(enCours.fin)}`; }
-    else if (suivante) { l1 = `Puis ${suivante.titre}`; l2 = delai(suivante.debut - now); }
-    else { l1 = items.length ? "Journée terminée" : "Rien ce jour"; }
-    l1 = l1.length > 20 ? l1.slice(0, 19) + "…" : l1;
-    svg += `<text x="${C}" y="${C - 40}" class="c-titre">${esc(titre)}</text>
-      <text x="${C}" y="${C - 2}" class="c-centre">${live ? hm(now) : esc(sousTitre || "")}</text>
-      <text x="${C}" y="${C + 24}" class="c-sous">${live ? esc(l1) : ""}</text><text x="${C}" y="${C + 42}" class="c-sous2">${esc(l2)}</text></svg>`;
+    let etat = "", etat2 = "";
+    if (live && enCours) { etat = enCours.titre; etat2 = `jusqu'à ${hm(enCours.fin)}`; }
+    else if (live && suivante) { etat = `Puis ${suivante.titre}`; etat2 = delai(suivante.debut - now); }
+    else if (live) { etat = items.length ? "Journée terminée" : "Rien ce jour"; }
+    else { etat = `${items.length} créneau${items.length > 1 ? "x" : ""}`; }
+    etat = etat.length > 17 ? etat.slice(0, 16) + "…" : etat;
+    const d = dateLocale(jour || iso(now));
+    svg += `<circle cx="${C}" cy="${C}" r="60" class="c-coeur"/>
+      <text x="${C}" y="${C - 30}" class="c-titre" fill="${accent}">${esc(titre)}</text>
+      <text x="${C}" y="${C + 4}" class="c-jour">${d.getDate()}</text>
+      <text x="${C}" y="${C + 19}" class="c-mois">${JOURS_L[d.getDay()]} · ${MOIS[d.getMonth()]}</text>
+      <text x="${C}" y="${C + 37}" class="c-etat">${esc(etat)}</text>
+      <text x="${C}" y="${C + 50}" class="c-etat2">${esc(etat2)}</text></svg>`;
     return svg;
   }
-  function cadran(jour, now, live) { return cadranItems(itemsReunions(jour), now, live, "Réunions", jourCourt(dateLocale(jour))); }
+  function cadran(jour, now, live) { return cadranItems(itemsReunions(jour), now, live, "RÉUNIONS", "", jour); }
 
   // Carrousel de trois cadrans : réunions, MEDOT, ATO
   let carIndex = Number(sessionStorage.getItem("g5-car") || 0), cadJour = null;
@@ -421,9 +439,9 @@
     const jm = cadJour && joursPlan().includes(cadJour) ? cadJour : jourMedotDefaut(now);
     const jMedLive = jm === j;
     const slides = [
-      { nom: "Réunions", html: cadranItems(itemsReunions(jour), now, live, "RÉUNIONS", jourCourt(dateLocale(jour))) },
-      { nom: "MEDOT", html: cadranItems(itemsMedot(jm), now, jMedLive, "MEDOT", jourCourt(dateLocale(jm))) + `<div class="seg mini">${joursPlan().map((x) => `<button class="seg-b ${x === jm ? "on" : ""}" data-cadjour="${x}">${jourCourt(dateLocale(x))}</button>`).join("")}</div>` },
-      { nom: "ATO", html: cadranItems(itemsAto(jour), now, live, "ATO", jourCourt(dateLocale(jour))) },
+      { nom: "Réunions", html: cadranItems(itemsReunions(jour), now, live, "RÉUNIONS", "", jour, "var(--or)") },
+      { nom: "MEDOT", html: cadranItems(itemsMedot(jm), now, jMedLive, "MEDOT", "", jm, "var(--medot)") + `<div class="seg mini">${joursPlan().map((x) => `<button class="seg-b ${x === jm ? "on" : ""}" data-cadjour="${x}">${jourCourt(dateLocale(x))}</button>`).join("")}</div>` },
+      { nom: "ATO", html: cadranItems(itemsAto(jour), now, live, "ATO", "", jour, "var(--ato)") },
     ];
     return `<section class="carrousel"><div class="car-piste" id="piste">${slides.map((sl, k) => `<div class="car-slide" data-k="${k}">${sl.html}</div>`).join("")}</div>
       <div class="car-points">${slides.map((sl, k) => `<button class="car-point ${k === carIndex ? "on" : ""}" data-car="${k}">${sl.nom}</button>`).join("")}</div>
@@ -486,13 +504,13 @@
         const ok = p.prets === p.es.length;
         return `<section><a class="pret ${ok ? "ok" : "ko"} lien-pret" href="#revue"><div><div class="petit">Prêt pour demain, ${jourCourt(dateLocale(p.dm))} ? ATO et assessment</div>
           <div class="grand">${ok ? "✓ Tout est prêt" : `${p.es.length - p.prets} sur ${p.es.length} pas encore prêt${p.es.length - p.prets > 1 ? "s" : ""}`}</div></div><span class="bouton-revue">Revue ⇆</span></a></section>`; })()}
-      ${pile(aTraiter(null, now), now, filtre === "tous" ? "À traiter · toute la cellule" : "Mes tâches à traiter", "Rien à traiter d'ici demain soir")}
+      ${pile(moi ? aTraiter(null, now, moi) : aTraiter(null, now), now, moi ? `Mes tâches à traiter · ${esc(personne(moi).nom)}` : "À traiter · toute la cellule", "Rien à traiter d'ici demain soir")}
       <section><h2>Maintenant</h2><div class="grille-cartes">${cartesMaintenant(now)}</div></section>
       <section><div class="raccourcis">
         <a class="raccourci" href="#agenda"><span class="ico">◷</span>Agenda</a>
         <a class="raccourci" href="#taches"><span class="ico">☑</span>Tâches${retards ? ` <span class="pastille-rouge">${retards}</span>` : ""}</a>
         <a class="raccourci" href="#bilan"><span class="ico">▤</span>Bilan</a>
-        <a class="raccourci" href="#rappels"><span class="ico">🔔</span>Rappels</a>
+        <a class="raccourci" href="#rappels"><span class="ico">⚙︎</span>Réglages</a>
         <a class="raccourci" href="#" data-action="qr"><span class="ico">⇄</span>QR</a>
       </div></section>
       <p class="discret" style="text-align:center;margin-top:18px">Données du ${D.maj.split("-").reverse().join("/")} · ${esc(D.exercice.note || "")}<br>Version de l'appli : ${VERSION}</p>`;
@@ -536,7 +554,8 @@
     const js = joursPlan();
     if (!medotJour || !js.includes(medotJour)) medotJour = jourMedotDefaut(now);
     const chips = js.map((j) => `<button class="seg-b ${j === medotJour ? "on" : ""}" data-medotjour="${j}">${j === iso(now) ? "Auj." : jourCourt(dateLocale(j))}</button>`).join("");
-    const acts = P.activites.filter((a) => a.date === medotJour && (filtre === "tous" || a.qui.includes(filtre) || a.preside === filtre)).sort((a, b) => a.debut.localeCompare(b.debut));
+    const mq = medotQui ?? (moi || "tous");
+    const acts = P.activites.filter((a) => a.date === medotJour && (mq === "tous" || a.qui.includes(mq) || a.preside === mq)).sort((a, b) => a.debut.localeCompare(b.debut));
     const lignes = acts.map((a) => {
       const d = dateLocale(a.date, a.debut), f = dateLocale(a.date, a.fin);
       const etat = now >= f ? "passe" : now >= d ? "encours" : "";
@@ -551,7 +570,8 @@
     return `<section><h2>${esc(P.nom)}</h2><div class="carte plan-c">
         <div class="objectif">${esc(P.objectif)}</div><div class="obj">${esc(P.principe)}</div>
         <div class="reps">${rep}</div></div></section>
-      <section><h2>Programme${filtre === "tous" ? "" : " de " + esc(personne(filtre).nom)}</h2>
+      <section><h2>Programme${mq === "tous" ? "" : " de " + esc(personne(mq).nom)}</h2>
+        <div class="seg">${[{ id: "tous", nom: "Tous" }, ...D.personnes].map((p) => `<button class="seg-b ${mq === p.id ? "on" : ""}" data-medotqui="${p.id}">${esc(p.nom)}</button>`).join("")}</div>
         <div class="seg">${chips}</div>
         <div class="legende"><span class="ph-pre">Préalable</span><span class="ph-1">Phase 1</span><span class="ph-2">Phase 2</span><span class="ph-db">DB</span><span class="sem-l">Devant le SEM</span></div>
         <div class="liste">${lignes || '<p class="discret">Rien ce jour pour ce filtre.</p>'}</div>
@@ -659,17 +679,19 @@
 
   function vueRappels() {
     const notif = !("Notification" in window) ? "Ce navigateur ne permet pas les notifications. Sur iPhone : installe d'abord l'appli sur l'écran d'accueil."
-      : Notification.permission === "granted" ? `Activées pour : ${filtre === "tous" ? "toute la cellule" : esc(personne(filtre).nom)}.`
+      : Notification.permission === "granted" ? `Activées pour : ${moi ? esc(personne(moi).nom) : "toute la cellule"}.`
       : Notification.permission === "denied" ? "Refusées dans les réglages du navigateur." : "";
     const R = reglages();
-    return `<section><div class="grille-cartes">
+    return `<section><h2>Sur ce téléphone, je suis</h2><div class="seg">${[{ id: "tous", nom: "Personne" }, ...D.personnes].map((p) => `<button class="seg-b ${(moi || "tous") === p.id ? "on" : ""}" data-filtre="${p.id}">${esc(p.nom)}</button>`).join("")}</div>
+      <p class="discret">Sert à signer tes coches, à te montrer tes tâches à glisser et à régler tes rappels.</p></section>
+    <section><div class="grille-cartes">
       <div class="carte"><h3>Synchro par QR code</h3><p class="discret">Sans réseau. Un téléphone montre son QR, l'autre le scanne ; la coche la plus récente gagne. Puis inversez.</p>
         <div class="deux-boutons"><button class="principal" data-action="qr-montrer">Montrer mon QR</button><button class="principal secondaire" data-action="qr-scanner">Scanner</button></div>
         <p class="discret">${texteEtatPartage()}</p></div>
       <div class="carte"><h3>Dans mon agenda <span class="badge">fiable</span></h3><p class="discret">Réunions et échéances de la personne choisie en haut, avec alarme. Outlook, Google, iPhone.</p>
         <button class="principal" data-action="ics">Télécharger le fichier agenda (.ics)</button></div>
       <div class="carte"><h3>Mes rappels</h3>
-        <p class="discret">Réglages propres à ce téléphone${filtre === "tous" ? " (choisis ton prénom en haut pour ne recevoir que les tiens)" : ", pour " + esc(personne(filtre).nom)}.</p>
+        <p class="discret">Réglages propres à ce téléphone${moi ? ", pour " + esc(personne(moi).nom) : " (choisis qui tu es ci-dessus pour ne recevoir que les tiens)"}.</p>
         <div class="reglages">
           <label class="reglage"><input type="checkbox" data-reglage="actif_pret" ${R.actif_pret ? "checked" : ""}><span>« Prêt pour demain ? » chaque jour à</span><input type="time" data-reglage="pret_demain" value="${esc(R.pret_demain)}"></label>
           <label class="reglage"><input type="checkbox" data-reglage="actif_reunion" ${R.actif_reunion ? "checked" : ""}><span>Réunions, avant le début</span><select data-reglage="reunion_min">${[5, 10, 15, 30].map((n) => `<option value="${n}" ${n === R.reunion_min ? "selected" : ""}>${n} min</option>`).join("")}</select></label>
@@ -693,7 +715,9 @@
     const opts = [{ id: "tous", nom: "Tous" }, ...D.personnes];
     $("#personnes").innerHTML = opts.map((p) => `<button class="chip ${filtre === p.id ? "actif" : ""}" data-filtre="${p.id}">${p.couleur ? `<span class="pastille" style="background:${p.couleur}"></span>` : ""}${esc(p.nom)}</button>`).join("");
   }
-  function horloge() { const n = new Date(); $("#horloge").textContent = `${jourCourt(n)} · ${hm(n)}`; }
+  const MOIS = ["janv.", "févr.", "mars", "avr.", "mai", "juin", "juil.", "août", "sept.", "oct.", "nov.", "déc."];
+  const JOURS_L = ["dimanche", "lundi", "mardi", "mercredi", "jeudi", "vendredi", "samedi"];
+  function horloge() { const n = new Date(); $("#horloge").textContent = `${JOURS_L[n.getDay()]} ${n.getDate()} ${MOIS[n.getMonth()]}`; }
 
   function rendre() {
     if (!D) return;
@@ -707,7 +731,7 @@
     $("#retour").hidden = vue === "accueil";
     document.documentElement.style.setProperty("--accent", VUES[vue]?.couleur || "var(--or)");
     $$(".barre-onglets a").forEach((a) => a.classList.toggle("actif", a.dataset.v === vue));
-    rendrePersonnes(); horloge();
+    horloge();
   }
 
   function router() {
@@ -720,15 +744,16 @@
 
   // Délégation des clics
   document.addEventListener("click", (ev) => {
-    const b = ev.target.closest("[data-filtre],[data-jour],[data-vt],[data-action],[data-aff],[data-planjour],[data-medotjour],[data-cadjour],[data-car],[data-suppr],.bascule button");
+    const b = ev.target.closest("[data-filtre],[data-jour],[data-vt],[data-action],[data-aff],[data-planjour],[data-medotjour],[data-medotqui],[data-cadjour],[data-car],[data-suppr],.bascule button");
     if (!b) return;
     if (b.dataset.aff) { basculerAffect(b.dataset.aff, b.dataset.p); return; }
     if (b.dataset.planjour) { planJour = b.dataset.planjour; rendre(); return; }
+    if (b.dataset.medotqui) { medotQui = b.dataset.medotqui; rendre(); return; }
     if (b.dataset.medotjour) { medotJour = b.dataset.medotjour; rendre(); return; }
     if (b.dataset.cadjour) { cadJour = b.dataset.cadjour; rendre(); return; }
     if (b.dataset.car) { allerSlide(+b.dataset.car); return; }
     if (b.dataset.suppr) { supprimerTache(b.dataset.suppr); return; }
-    if (b.dataset.filtre) { filtre = b.dataset.filtre; localStorage.setItem("g5-filtre", filtre); rendre(); return; }
+    if (b.dataset.filtre) { moi = b.dataset.filtre === "tous" ? "" : b.dataset.filtre; localStorage.setItem("g5-moi", moi); rendre(); return; }
     if (b.dataset.jour) { jourChoisi = b.dataset.jour; rendre(); return; }
     if (b.dataset.vt) { vueTaches = b.dataset.vt; rendre(); return; }
     if (b.parentElement?.classList.contains("bascule")) { basculer(b.parentElement.dataset.id, b.dataset.fait === "1"); return; }
@@ -754,7 +779,7 @@
   $("#retour").onclick = () => { location.hash = "#accueil"; };
 
   function basculer(id, fait) {
-    etats[id] = { fait, par: filtre !== "tous" ? filtre : "", quand: new Date().toISOString() };
+    etats[id] = { fait, par: moi || "", quand: new Date().toISOString() };
     localStorage.setItem("g5-etats", JSON.stringify(etats));
     envoyer(id);
     rendre();
@@ -927,15 +952,15 @@
   function exporterIcs() {
     const avance = Number(reglages().reunion_min || 10);
     const stamp = new Date().toISOString().replace(/[-:]/g, "").replace(/\.\d+/, "");
-    const L = ["BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//G5//Battle rhythm//FR", "CALSCALE:GREGORIAN", "METHOD:PUBLISH", `X-WR-CALNAME:G5 ${filtre === "tous" ? "cellule" : personne(filtre).nom}`, ...VTZ];
-    for (const r of reunions().filter((r) => concerne(r.participants))) {
+    const L = ["BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//G5//Battle rhythm//FR", "CALSCALE:GREGORIAN", "METHOD:PUBLISH", `X-WR-CALNAME:G5 ${moi ? personne(moi).nom : "cellule"}`, ...VTZ];
+    for (const r of reunions().filter((r) => concerneMoi(r.participants))) {
       L.push("BEGIN:VEVENT", `UID:${r.cle.replace(/[^a-z0-9-]/gi, "")}@g5-br`, `DTSTAMP:${stamp}`,
         `DTSTART;TZID=Europe/Paris:${icsDate(r.debut)}`, `DTEND;TZID=Europe/Paris:${icsDate(r.fin)}`,
         `SUMMARY:${icsTxt(r.titre + " · " + r.libelle)}`,
         `DESCRIPTION:${icsTxt(`${r.objet}\nPilote : ${r.pilote}\nG5 : ${r.participants.map((id) => personne(id).nom).join(", ")}${r.note ? "\n" + r.note : ""}`)}`,
         "BEGIN:VALARM", "ACTION:DISPLAY", `DESCRIPTION:${icsTxt(r.titre)}`, `TRIGGER:-PT${avance}M`, "END:VALARM", "END:VEVENT");
     }
-    for (const e of D.echeances.filter((e) => !estFaite(e) && concerne(e.qui) && e.mode !== "assessment")) {
+    for (const e of D.echeances.filter((e) => !estFaite(e) && concerneMoi(e.qui) && e.mode !== "assessment")) {
       const uid = `ech-${idTache(e).replace(/[^a-z0-9-]/gi, "").slice(0, 40)}@g5-br`;
       const resume = `À rendre : ${e.titre}${e.libelle_date ? " (" + e.libelle_date + ")" : ""}`;
       const desc = `${e.pour ? "À remettre au " + e.pour + "\n" : ""}Qui : ${e.qui.map((id) => personne(id).nom).join(", ")}`;
@@ -948,7 +973,7 @@
     const txt = L.map((l) => l.length <= 74 ? l : l.match(/.{1,60}/g).join("\r\n ")).join("\r\n") + "\r\n";
     const a = document.createElement("a");
     a.href = URL.createObjectURL(new Blob([txt], { type: "text/calendar;charset=utf-8" }));
-    a.download = `G5-${filtre === "tous" ? "cellule" : personne(filtre).nom}.ics`;
+    a.download = `G5-${moi ? personne(moi).nom : "cellule"}.ics`;
     document.body.appendChild(a); a.click(); a.remove();
     setTimeout(() => URL.revokeObjectURL(a.href), 5000);
   }
@@ -973,12 +998,12 @@
     const deja = JSON.parse(localStorage.getItem("g5-notifies") || "[]");
     const ajouter = (k) => { deja.push(k); localStorage.setItem("g5-notifies", JSON.stringify(deja.slice(-400))); };
     if (R.actif_reunion) for (const r of reunions()) {
-      if (!concerne(r.participants)) continue;
+      if (!concerneMoi(r.participants)) continue;
       const t = r.debut.getTime() - t0;
       if (t > 0 && t <= R.reunion_min * 60000 && !deja.includes(r.cle)) { ajouter(r.cle); notifier(`${r.titre} à ${hm(r.debut)}`, `${r.libelle} · ${r.participants.map((id) => personne(id).nom).join(", ")}`, r.cle); }
     }
     if (R.actif_echeance) for (const e of D.echeances) {
-      if (estFaite(e) || !e.heure || !concerne(e.qui)) continue;
+      if (estFaite(e) || !e.heure || !concerneMoi(e.qui)) continue;
       const k = `ech-${idTache(e)}-${R.echeance_h}`, t = limite(e).getTime() - t0;
       if (t > 0 && t <= R.echeance_h * 3600e3 && !deja.includes(k)) { ajouter(k); notifier(`À rendre ${libelleDate(e)}`, `${e.titre} · ${e.qui.map((id) => personne(id).nom).join(", ")}`, k); }
     }
@@ -1021,4 +1046,48 @@
   }, 30000);
   setInterval(() => { if (D && !document.hidden) recupererPartage(); }, 60000);
   document.addEventListener("visibilitychange", () => { if (!document.hidden && D) charger().then(verifierRappels); });
+})();
+
+// ---------- Ciel étoilé animé (étoiles qui scintillent, étoile filante de temps en temps) ----------
+(() => {
+  const c = document.getElementById("ciel"); if (!c) return;
+  const ctx = c.getContext("2d");
+  const calme = matchMedia("(prefers-reduced-motion: reduce)").matches;
+  let W, H, etoiles = [], filante = null, dernier = 0;
+  const TEINTES = ["255,255,255", "200,215,255", "255,225,200", "190,170,255", "160,220,255"];
+  function taille() {
+    const r = Math.min(2, devicePixelRatio || 1);
+    W = innerWidth; H = innerHeight; c.width = W * r; c.height = H * r; ctx.setTransform(r, 0, 0, r, 0, 0);
+    const n = Math.round(W * H / 2600);
+    etoiles = Array.from({ length: n }, () => {
+      // Plus d'étoiles le long d'une bande diagonale : la voie lactée
+      const t = Math.random(), bande = Math.random() < 0.55;
+      const x = bande ? t * W : Math.random() * W;
+      const y = bande ? H * 0.15 + t * H * 0.6 + (Math.random() - 0.5) * H * 0.22 : Math.random() * H;
+      return { x, y, r: Math.random() * 1.3 + 0.2, p: Math.random() * 6.28, v: 0.4 + Math.random() * 1.6, t: TEINTES[Math.random() * TEINTES.length | 0] };
+    });
+  }
+  function dessiner(ms) {
+    if (document.hidden) { requestAnimationFrame(dessiner); return; }
+    if (ms - dernier < 40) { requestAnimationFrame(dessiner); return; } // ~25 images/s, économe en batterie
+    dernier = ms;
+    ctx.clearRect(0, 0, W, H);
+    const s = ms / 1000;
+    for (const e of etoiles) {
+      const a = calme ? 0.7 : 0.35 + 0.65 * Math.abs(Math.sin(e.p + s * e.v));
+      ctx.fillStyle = `rgba(${e.t},${a.toFixed(2)})`;
+      ctx.beginPath(); ctx.arc(e.x, e.y, e.r, 0, 6.28); ctx.fill();
+    }
+    if (!calme) {
+      if (!filante && Math.random() < 0.004) filante = { x: Math.random() * W * 0.7, y: Math.random() * H * 0.4, vx: 7 + Math.random() * 4, vy: 3 + Math.random() * 2, vie: 1 };
+      if (filante) {
+        const f = filante, g = ctx.createLinearGradient(f.x, f.y, f.x - f.vx * 12, f.y - f.vy * 12);
+        g.addColorStop(0, `rgba(255,255,255,${f.vie})`); g.addColorStop(1, "rgba(255,255,255,0)");
+        ctx.strokeStyle = g; ctx.lineWidth = 1.6; ctx.beginPath(); ctx.moveTo(f.x, f.y); ctx.lineTo(f.x - f.vx * 12, f.y - f.vy * 12); ctx.stroke();
+        f.x += f.vx; f.y += f.vy; f.vie -= 0.02; if (f.vie <= 0) filante = null;
+      }
+    }
+    requestAnimationFrame(dessiner);
+  }
+  addEventListener("resize", taille); taille(); requestAnimationFrame(dessiner);
 })();

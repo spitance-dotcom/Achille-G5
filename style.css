@@ -1,24 +1,17 @@
 /* G5 · style « app iPhone » : couleurs système iOS, clair et sombre automatiques, police système */
 :root{
-  color-scheme:light dark;
-  --fond:#f2f2f7;--carte:#fff;--carte2:#e9e9ee;--ligne:rgba(60,60,67,.16);--texte:#000;--discret:#6c6c70;
-  --or:#ff9500;--bleu:#007aff;--rouge:#ff3b30;--vert:#34c759;
-  --medot:#af52de;--ato:#007aff;--ato-reu:#5ac8fa;--assessment:#30b0c7;--plan:#34c759;
-  --ph-pre:#3478f6;--ph-1:#00a693;--ph-2:#ff9500;--ph-db:#af52de;
-  --ombre:0 1px 2px rgba(0,0,0,.06),0 4px 14px rgba(0,0,0,.05);
-  --verre:rgba(249,249,251,.82);
-  --barre:58px;--r:16px
+  color-scheme:dark;
+  --fond:#070814;--carte:rgba(28,30,52,.58);--carte2:rgba(255,255,255,.09);--ligne:rgba(255,255,255,.1);--texte:#f5f5f7;--discret:#a3a6bd;
+  --or:#ffb340;--bleu:#4da3ff;--rouge:#ff5a5f;--vert:#3ddc84;
+  --medot:#c77dff;--ato:#4da3ff;--ato-reu:#7fd4ff;--assessment:#40d9e8;--plan:#3ddc84;
+  --ph-pre:#5b9dff;--ph-1:#1fd1b2;--ph-2:#ffa53d;--ph-db:#c77dff;
+  --ombre:0 0 0 1px rgba(255,255,255,.06),0 10px 30px rgba(0,0,0,.35);
+  --verre:rgba(10,11,26,.55);
+  --barre:58px;--r:18px
 }
-@media (prefers-color-scheme:dark){:root{
-  --fond:#000;--carte:#1c1c1e;--carte2:#2c2c2e;--ligne:rgba(84,84,88,.6);--texte:#fff;--discret:#98989f;
-  --or:#ff9f0a;--bleu:#0a84ff;--rouge:#ff453a;--vert:#30d158;
-  --medot:#bf5af2;--ato:#0a84ff;--ato-reu:#64d2ff;--assessment:#40c8e0;--plan:#30d158;
-  --ph-pre:#409cff;--ph-1:#00c7a9;--ph-2:#ff9f0a;--ph-db:#bf5af2;
-  --ombre:none;--verre:rgba(22,22,24,.8)
-}}
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent;min-width:0}
 html{-webkit-text-size-adjust:100%}
-body{margin:0;font:17px/1.35 -apple-system,"SF Pro Text",BlinkMacSystemFont,"Segoe UI",Roboto,system-ui,sans-serif;background:var(--fond);color:var(--texte);overflow-x:clip;-webkit-font-smoothing:antialiased}
+body{margin:0;font:17px/1.35 -apple-system,"SF Pro Text",BlinkMacSystemFont,"Segoe UI",Roboto,system-ui,sans-serif;background:#05060f;color:var(--texte);overflow-x:clip;-webkit-font-smoothing:antialiased}
 @media (max-width:360px){body{font-size:16px}}
 button{font:inherit;color:inherit;cursor:pointer;border:0;background:none}
 a{color:var(--bleu);text-decoration:none}
@@ -70,9 +63,9 @@ p{margin:.4em 0}
 
 /* Carrousel de cadrans */
 .carrousel{margin-top:10px}
-.car-piste{display:flex;overflow-x:auto;scroll-snap-type:x mandatory;scrollbar-width:none;padding:0 9%;margin:0 calc(-1 * max(16px,env(safe-area-inset-left)))}
+.car-piste{display:flex;overflow-x:auto;scroll-snap-type:x mandatory;scrollbar-width:none;padding:0 6%;margin:0 calc(-1 * max(16px,env(safe-area-inset-left)))}
 .car-piste::-webkit-scrollbar{display:none}
-.car-slide{flex:0 0 82%;scroll-snap-align:center;scroll-snap-stop:always;transition:opacity .15s;will-change:transform}
+.car-slide{flex:0 0 88%;scroll-snap-align:center;scroll-snap-stop:always;transition:opacity .15s;will-change:transform}
 .car-points{display:flex;justify-content:center;gap:6px;margin-top:6px}
 .car-point{font-size:12px;font-weight:600;color:var(--discret);padding:5px 10px;border-radius:999px;min-height:30px}
 .car-point.on{background:var(--carte2);color:var(--texte)}
@@ -325,3 +318,45 @@ select{background:var(--carte2);color:var(--texte);border:0;border-radius:8px;pa
   .tag{background:var(--carte2)}
   .mode::before,.bandeau::before{display:none}
 }
+
+/* ---------- Ciel : voie lactée animée ---------- */
+#ciel{position:fixed;inset:0;width:100vw;height:100vh;z-index:-1;pointer-events:none}
+.nebuleuse{position:fixed;inset:-20%;z-index:-2;pointer-events:none;
+  background:
+    radial-gradient(40% 30% at 25% 30%,rgba(124,92,255,.32),transparent 70%),
+    radial-gradient(35% 28% at 75% 22%,rgba(40,200,255,.22),transparent 70%),
+    radial-gradient(45% 35% at 65% 75%,rgba(255,94,168,.18),transparent 70%),
+    radial-gradient(60% 18% at 50% 50%,rgba(255,255,255,.06),transparent 70%),
+    linear-gradient(160deg,#05060f,#0b0b24 45%,#120a24 70%,#05060f);
+  animation:derive 60s ease-in-out infinite alternate, teinte 40s linear infinite}
+@keyframes derive{0%{transform:translate(0,0) rotate(0deg) scale(1)}100%{transform:translate(-4%,3%) rotate(8deg) scale(1.08)}}
+@keyframes teinte{0%{filter:hue-rotate(0deg)}50%{filter:hue-rotate(35deg)}100%{filter:hue-rotate(0deg)}}
+header,.barre-onglets{background:var(--verre)}
+.carte,.mode,.bandeau,.pret,.act,.raccourci,.grille-charge div,.swipe-carte,.carte-fond,table.bilan-modes{backdrop-filter:blur(16px) saturate(140%);-webkit-backdrop-filter:blur(16px) saturate(140%)}
+.swipe-carte{background:rgba(34,36,64,.85)}
+.carte-fond{background:rgba(34,36,64,.5)}
+.grille-chiffres div,.reglages{background:rgba(0,0,0,.25)}
+.fenetre-contenu{background:#0d0e22}
+h1{background:linear-gradient(90deg,#fff,#d9c8ff 40%,#9fd8ff 70%,#fff);-webkit-background-clip:text;background-clip:text;color:transparent;background-size:200% 100%;animation:reflet 12s linear infinite}
+@keyframes reflet{to{background-position:200% 0}}
+.mode{transition:transform .2s}
+.mode:active{transform:scale(.98)}
+.mode .nom-mode{text-shadow:0 0 18px color-mix(in srgb,var(--m) 55%,transparent)}
+.modes .mode{animation:apparait .5s both}
+.modes .mode:nth-child(2){animation-delay:.06s}.modes .mode:nth-child(3){animation-delay:.12s}.modes .mode:nth-child(4){animation-delay:.18s}
+@keyframes apparait{from{opacity:0;transform:translateY(10px)}}
+/* Cadran : cœur de verre, date intégrée */
+.c-fond{fill:url(#verre);filter:drop-shadow(0 0 22px rgba(124,92,255,.25))}
+.c-piste{stroke:rgba(255,255,255,.07)}
+.c-halo{opacity:.9}
+.c-coeur{fill:rgba(255,255,255,.035);stroke:rgba(255,255,255,.08)}
+.c-titre{font-size:10.5px;font-weight:800;letter-spacing:.22em;text-anchor:middle}
+.c-jour{fill:var(--texte);font-size:38px;font-weight:200;text-anchor:middle;font-variant-numeric:tabular-nums;letter-spacing:-1px}
+.c-mois{fill:var(--discret);font-size:9.5px;font-weight:600;text-anchor:middle;letter-spacing:.08em;text-transform:uppercase}
+.c-etat{fill:var(--texte);font-size:11.5px;font-weight:700;text-anchor:middle}
+.c-etat2{fill:var(--discret);font-size:10.5px;text-anchor:middle}
+.c-aiguille{stroke:#fff;stroke-width:2;filter:drop-shadow(0 0 4px rgba(255,255,255,.8))}
+.c-point{fill:#fff}
+.c-heure{fill:rgba(255,255,255,.45)}
+.c-tic{stroke:rgba(255,255,255,.25)}
+.c-tic.fort{stroke:rgba(255,255,255,.6);stroke-width:2}
