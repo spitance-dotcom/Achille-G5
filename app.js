@@ -1,7 +1,7 @@
 // G5 · ACHILLE 2 · appli statique. Toutes les données sont dans data.json.
 (() => {
   "use strict";
-  const VERSION = "2026-12-11 v9";
+  const VERSION = "2026-12-11 v10";
   const $ = (s) => document.querySelector(s);
   const $$ = (s) => document.querySelectorAll(s);
   const pad = (n) => String(n).padStart(2, "0");
@@ -422,13 +422,63 @@
     const d = dateLocale(jour || iso(now));
     svg += `<circle cx="${C}" cy="${C}" r="60" class="c-coeur"/>
       <text x="${C}" y="${C - 30}" class="c-titre" fill="${accent}">${esc(titre)}</text>
-      <text x="${C}" y="${C + 4}" class="c-jour">${d.getDate()}</text>
-      <text x="${C}" y="${C + 19}" class="c-mois">${JOURS_L[d.getDay()]} · ${MOIS[d.getMonth()]}</text>
+      ${live ? `<text x="${C}" y="${C + 3}" class="c-jour c-heure-live">${hm(now)}</text>
+      <text x="${C}" y="${C + 19}" class="c-mois">${JOURS_L[d.getDay()]} ${d.getDate()} ${MOIS[d.getMonth()]}</text>`
+      : `<text x="${C}" y="${C + 4}" class="c-jour">${d.getDate()}</text>
+      <text x="${C}" y="${C + 19}" class="c-mois">${JOURS_L[d.getDay()]} · ${MOIS[d.getMonth()]}</text>`}
       <text x="${C}" y="${C + 37}" class="c-etat">${esc(etat)}</text>
       <text x="${C}" y="${C + 50}" class="c-etat2">${esc(etat2)}</text></svg>`;
     return svg;
   }
   function cadran(jour, now, live) { return cadranItems(itemsReunions(jour), now, live, "RÉUNIONS", "", jour); }
+
+  // ---------- Ambiance jour / nuit ----------
+  // Le ciel suit l'heure : nuit étoilée, aube, ciel de jour, coucher de soleil. Clins d'œil au repas et à l'apéro.
+  const CIEL = [ // heure, haut, milieu, bas, étoiles, nébuleuse
+    [0, "#05060f", "#0b0b24", "#120a24", 1, 1], [5, "#05060f", "#0b0b24", "#120a24", 1, 1],
+    [6.5, "#1b1440", "#5b2a5e", "#d9736a", 0.45, 0.5], [8, "#0f2a52", "#1c4f86", "#3f7fb5", 0.05, 0.18],
+    [12, "#0c3566", "#1a5ea0", "#3d8fd0", 0, 0.12], [16, "#13305c", "#2b4f8a", "#6f7fb5", 0, 0.15],
+    [18, "#2a1a4f", "#7a3b6b", "#f08a4b", 0.12, 0.35], [19.5, "#140f33", "#3a1f55", "#6b2f5a", 0.6, 0.7],
+    [21, "#05060f", "#0b0b24", "#120a24", 1, 1], [24, "#05060f", "#0b0b24", "#120a24", 1, 1]];
+  const MOMENTS = [ // début, fin (heures), emoji, texte
+    [6.5, 8.5, "☕", "Café du matin, le BUB est à 0800"],
+    [11.75, 13.5, "🍽️", "L'heure du repas approche"],
+    [17.75, 19.75, "🍺", "Bientôt l'heure de boire un coup"],
+    [21, 24, "🌙", "Bonne nuit, ça reprend demain"], [0, 5, "🌙", "Il est tard, repose-toi"]];
+  const mix = (a, b, t) => { const x = (h) => parseInt(h.slice(1), 16); const A = x(a), B = x(b); const c = (s) => Math.round(((A >> s) & 255) * (1 - t) + ((B >> s) & 255) * t); return `rgb(${c(16)},${c(8)},${c(0)})`; };
+  function heureAmbiance(n) {
+    const force = new URLSearchParams(location.search).get("ambiance"); // ex. ?ambiance=18:10 pour prévisualiser
+    if (force && /^\d{1,2}:\d{2}$/.test(force)) { const [h, m] = force.split(":").map(Number); return h + m / 60; }
+    return n.getHours() + n.getMinutes() / 60;
+  }
+  function momentDe(h) { return MOMENTS.find(([a, b]) => h >= a && h < b); }
+  function ambiance(n) {
+    const h = heureAmbiance(n);
+    let i = CIEL.findIndex((k, j) => h >= k[0] && h < CIEL[j + 1][0]); if (i < 0) i = 0;
+    const [h1, a1, b1, c1, e1, n1] = CIEL[i], [h2, a2, b2, c2, e2, n2] = CIEL[i + 1], t = (h - h1) / (h2 - h1);
+    const r = document.documentElement.style;
+    r.setProperty("--ciel1", mix(a1, a2, t)); r.setProperty("--ciel2", mix(b1, b2, t)); r.setProperty("--ciel3", mix(c1, c2, t));
+    r.setProperty("--neb", (n1 + (n2 - n1) * t).toFixed(2));
+    window.__etoiles = e1 + (e2 - e1) * t;
+    // Soleil ou lune sur un arc
+    const astre = document.getElementById("astre");
+    if (astre) {
+      const jour = h >= 6.5 && h < 19, p = jour ? (h - 6.5) / 12.5 : ((h + 24 - 19) % 24) / 11.5;
+      astre.className = jour ? "soleil" : "lune";
+      astre.style.left = `${(8 + p * 84).toFixed(1)}%`;
+      astre.style.top = `${(9 - Math.sin(p * Math.PI) * 5).toFixed(1)}%`;
+    }
+    const clin = document.getElementById("clin"), m = momentDe(h);
+    if (clin) {
+      const e = m && m[2] !== "🌙" && m[2] !== "☕" ? m[2] : "";
+      if (clin.dataset.e !== e) { clin.dataset.e = e; clin.textContent = e; }
+      clin.classList.toggle("on", !!e);
+    }
+  }
+  function blocMoment(now) {
+    const m = momentDe(heureAmbiance(now));
+    return m ? `<div class="moment"><span class="moment-e">${m[2]}</span>${esc(m[3])}</div>` : "";
+  }
 
   // Carrousel de trois cadrans : réunions, MEDOT, ATO
   let carIndex = Number(sessionStorage.getItem("g5-car") || 0), cadJour = null;
@@ -482,7 +532,7 @@
     const jaugeS = s.es.map((e) => `<i class="${estFaite(e) ? "ok" : e === s.prochain ? "cours" : ""}"></i>`).join("");
     const retards = D.echeances.filter((e) => concerne(e.qui) && !estFaite(e) && limite(e) < now).length;
     const pl = etatPlan(now);
-    return blocCadran(now) + `
+    return blocMoment(now) + blocCadran(now) + `
       <div class="modes">
         <a class="mode" href="#medot" style="--m:var(--medot)"><div class="nom-mode">MEDOT</div><div class="sous">${esc(D.medot.but)}</div>
           <div class="etat">Phase : ${phaseTxt}</div>
@@ -717,7 +767,7 @@
   }
   const MOIS = ["janv.", "févr.", "mars", "avr.", "mai", "juin", "juil.", "août", "sept.", "oct.", "nov.", "déc."];
   const JOURS_L = ["dimanche", "lundi", "mardi", "mercredi", "jeudi", "vendredi", "samedi"];
-  function horloge() { const n = new Date(); $("#horloge").textContent = `${JOURS_L[n.getDay()]} ${n.getDate()} ${MOIS[n.getMonth()]}`; }
+  function horloge() { const n = new Date(); $("#horloge").innerHTML = `${JOURS_L[n.getDay()]} ${n.getDate()} ${MOIS[n.getMonth()]}<b>${hm(n)}</b>`; ambiance(n); }
 
   function rendre() {
     if (!D) return;
@@ -1074,12 +1124,13 @@
     ctx.clearRect(0, 0, W, H);
     const s = ms / 1000;
     for (const e of etoiles) {
-      const a = calme ? 0.7 : 0.35 + 0.65 * Math.abs(Math.sin(e.p + s * e.v));
+      const a = (calme ? 0.7 : 0.35 + 0.65 * Math.abs(Math.sin(e.p + s * e.v))) * (window.__etoiles ?? 1);
+      if (a < 0.02) continue;
       ctx.fillStyle = `rgba(${e.t},${a.toFixed(2)})`;
       ctx.beginPath(); ctx.arc(e.x, e.y, e.r, 0, 6.28); ctx.fill();
     }
     if (!calme) {
-      if (!filante && Math.random() < 0.004) filante = { x: Math.random() * W * 0.7, y: Math.random() * H * 0.4, vx: 7 + Math.random() * 4, vy: 3 + Math.random() * 2, vie: 1 };
+      if (!filante && (window.__etoiles ?? 1) > 0.5 && Math.random() < 0.004) filante = { x: Math.random() * W * 0.7, y: Math.random() * H * 0.4, vx: 7 + Math.random() * 4, vy: 3 + Math.random() * 2, vie: 1 };
       if (filante) {
         const f = filante, g = ctx.createLinearGradient(f.x, f.y, f.x - f.vx * 12, f.y - f.vy * 12);
         g.addColorStop(0, `rgba(255,255,255,${f.vie})`); g.addColorStop(1, "rgba(255,255,255,0)");
