@@ -1,6 +1,7 @@
 // G5 · ACHILLE 2 · appli statique. Toutes les données sont dans data.json.
 (() => {
   "use strict";
+  const VERSION = "2026-12-11 v7";
   const $ = (s) => document.querySelector(s);
   const $$ = (s) => document.querySelectorAll(s);
   const pad = (n) => String(n).padStart(2, "0");
@@ -119,7 +120,7 @@
     else if (l < now) { cls = "retard"; reste = "en retard"; }
     else { reste = delai(l - now); if (l - now < 24 * 3600e3) cls = "bientot"; }
     const par = s && s.par ? `<div class="par">${f ? "Fait" : "Pas fait"}, signalé par ${esc(personne(s.par).nom)}${s.quand ? ", " + jourCourt(new Date(s.quand)) + " " + hm(new Date(s.quand)) : ""}</div>` : "";
-    return `<div class="carte tache ${cls}">
+    return `<div class="carte tache ${cls} ${avecBascule ? "swipable" : ""}" data-id="${esc(idTache(e))}"><div class="tampon oui">FAIT</div><div class="tampon non">PAS FAIT</div>
       <div class="haut"><div class="intitule">${esc(e.titre)}${e.pour ? `<div class="obj">à remettre au ${esc(e.pour)}</div>` : ""}</div>
         <div><div class="quand">${esc(libelleDate(e))}</div><div class="reste">${reste}</div></div></div>
       ${tags(e.qui)}
@@ -150,77 +151,90 @@
     const es = D.echeances.filter((e) => modes.includes(e.mode) && e.date === dm && (tous || concerne(e.qui))).sort(triTaches);
     return { dm, es, prets: es.filter(estFaite).length };
   }
+  // ---------- Cartes à glisser (façon Tinder) ----------
+  // Glisser à droite = fait, à gauche = pas fait. La carte suit le doigt, s'incline, affiche un tampon, puis s'envole.
+  const vus = new Set();            // tâches déjà glissées dans cette session (ne reviennent pas dans la pile)
+  const compteur = { faites: 0, pasFaites: 0 };
+  const finDemain = (now) => dateLocale(demainDe(now), "23:59");
+  function aTraiter(modes, now, pour) {
+    return D.echeances.filter((e) => (!modes || modes.includes(e.mode)) && (pour ? e.qui.includes(pour) : concerne(e.qui))
+      && !estFaite(e) && limite(e) <= finDemain(now) && !vus.has(idTache(e))).sort(triTaches);
+  }
+  function carteSwipe(e, now) {
+    const l = limite(e), retard = l < now;
+    return `<div class="swipe-carte swipable" data-id="${esc(idTache(e))}" style="--m:var(--${e.mode === "general" ? "or" : e.mode || "or"})">
+      <div class="tampon oui">FAIT</div><div class="tampon non">PAS FAIT</div>
+      <div class="mode-tag">${MODES_LIB[e.mode] || ""}</div>
+      <div class="swipe-titre">${esc(e.titre)}</div>
+      ${e.pour ? `<div class="obj">à remettre au ${esc(e.pour)}</div>` : ""}
+      <div class="swipe-quand ${retard ? "c-rouge" : ""}">${esc(libelleDate(e))}<br><small>${retard ? "en retard" : delai(l - now)}</small></div>
+      ${tags(e.qui)}</div>`;
+  }
+  function pile(es, now, titre, vide) {
+    if (!es.length) return `<section><h2>${titre}</h2><div class="carte pile-vide"><b class="c-vert">✓ ${vide}</b>${compteur.faites + compteur.pasFaites ? `<div class="discret">Cette session : ${pluriel(compteur.faites, "fait")}, ${compteur.pasFaites} pas fait${compteur.pasFaites > 1 ? "s" : ""}.</div>` : ""}</div></section>`;
+    const fonds = es.slice(1, 3).map((_, k) => `<div class="carte-fond" style="--k:${k + 1}"></div>`).reverse().join("");
+    const e = es[0];
+    return `<section class="section-pile"><div class="entete-section"><h2>${titre}</h2><span class="discret">${es.length} à traiter</span></div>
+      <div class="consigne"><span class="c-rouge">← pas fait</span><span>glisse la carte</span><span class="c-vert">fait →</span></div>
+      <div class="pile">${fonds}${carteSwipe(e, now)}</div>
+      <div class="boutons-swipe"><button class="rond non" data-action="swipe" data-id="${esc(idTache(e))}" data-fait="0" aria-label="Pas fait">✕</button><button class="rond oui" data-action="swipe" data-id="${esc(idTache(e))}" data-fait="1" aria-label="Fait">✓</button></div></section>`;
+  }
+  function pileMode(mode, now) {
+    return pile(aTraiter([mode], now), now, `À traiter · ${MODES_LIB[mode]}`, "Rien à traiter d'ici demain soir");
+  }
+
   function blocPret(mode, now) {
     const { dm, es, prets } = pretDemain([mode], now);
     if (!es.length) return `<section><h2>Prêt pour demain ?</h2><p class="discret">Rien d'attendu ${jourCourt(dateLocale(dm))}${filtre === "tous" ? "" : " pour " + esc(personne(filtre).nom)}.</p></section>`;
     const ok = prets === es.length;
     return `<section><div class="pret ${ok ? "ok" : "ko"}"><div><div class="petit">Prêt pour demain, ${jourCourt(dateLocale(dm))} ?</div>
-      <div class="grand">${ok ? "✓ Tout est prêt" : `${es.length - prets} sur ${es.length} pas encore prêt${es.length - prets > 1 ? "s" : ""}`}</div></div>
-      <a class="bouton-revue" href="#revue">Revue ⇆</a></div>${listeTaches(es, now)}</section>`;
+      <div class="grand">${ok ? "✓ Tout est prêt" : `${es.length - prets} sur ${es.length} pas encore prêt${es.length - prets > 1 ? "s" : ""}`}</div></div></div>${listeTaches(es, now)}</section>`;
   }
 
-  let revue = null; // { ids, i, faites, pasFaites }
-  function listeRevue(now) {
-    const fin = dateLocale(demainDe(now), "23:59");
-    return D.echeances.filter((e) => e.qui.includes(filtre) && !estFaite(e) && limite(e) <= fin).sort(triTaches).map(idTache);
-  }
   function vueRevue(now) {
     if (filtre === "tous") {
-      return `<section><div class="carte"><h3>Qui es-tu ?</h3><p class="discret">La revue passe en cartes tes tâches d'aujourd'hui et de demain. Choisis ton prénom.</p>
+      return `<section><div class="carte"><h3>Qui es-tu ?</h3><p class="discret">Tes tâches d'aujourd'hui et de demain passent en cartes : glisse à droite si c'est fait, à gauche sinon. Choisis ton prénom.</p>
         <div class="chips">${D.personnes.map((p) => `<button class="chip" data-filtre="${p.id}"><span class="pastille" style="background:${p.couleur}"></span>${esc(p.nom)}</button>`).join("")}</div></div></section>`;
     }
-    if (!revue || revue.qui !== filtre) revue = { qui: filtre, ids: listeRevue(now), i: 0, faites: 0, pasFaites: 0 };
-    const { ids, i } = revue;
-    if (i >= ids.length) {
-      return `<section><div class="carte fin-revue"><div class="gros">${ids.length ? "Revue terminée" : "Rien à revoir"}</div>
-        <p>${ids.length ? `<b class="c-vert">${revue.faites} fait${revue.faites > 1 ? "s" : ""}</b> · <b class="c-rouge">${revue.pasFaites} pas fait${revue.pasFaites > 1 ? "s" : ""}</b>` : "Toutes tes tâches d'aujourd'hui et de demain sont faites."}</p>
-        <div class="deux-boutons"><button class="principal" data-action="revue-recommencer">Recommencer</button><a class="principal lien-bouton secondaire" href="#accueil">Accueil</a></div></div></section>`;
-    }
-    const e = tacheParId(ids[i]);
-    const l = limite(e), retard = l < now;
-    const pile = ids.slice(i + 1, i + 3).map((_, k) => `<div class="carte-fond" style="--k:${k + 1}"></div>`).reverse().join("");
-    return `<section><div class="discret centre-txt">${i + 1} / ${ids.length} · glisse à droite si c'est fait, à gauche sinon</div>
-      <div class="pile">${pile}
-        <div class="swipe-carte" id="swipe" style="--m:var(--${e.mode === "general" ? "or" : e.mode})">
-          <div class="tampon oui">FAIT</div><div class="tampon non">PAS FAIT</div>
-          <div class="mode-tag">${MODES_LIB[e.mode] || ""}</div>
-          <div class="swipe-titre">${esc(e.titre)}</div>
-          ${e.pour ? `<div class="obj">à remettre au ${esc(e.pour)}</div>` : ""}
-          <div class="swipe-quand ${retard ? "c-rouge" : ""}">${esc(libelleDate(e))}<br><small>${retard ? "en retard" : delai(l - now)}</small></div>
-          ${tags(e.qui)}
-        </div></div>
-      <div class="boutons-swipe"><button class="rond non" data-action="swipe-non" aria-label="Pas fait">✕</button><button class="rond oui" data-action="swipe-oui" aria-label="Fait">✓</button></div></section>`;
+    return pile(aTraiter(null, now, filtre), now, `Tâches de ${esc(personne(filtre).nom)}`, "Tout est traité jusqu'à demain soir") +
+      `<section><div class="deux-boutons"><button class="principal" data-action="revue-recommencer">Revoir les « pas fait »</button><a class="lien-bouton" href="#accueil">Accueil</a></div></section>`;
   }
-  function decider(fait) {
-    if (!revue) return;
-    const id = revue.ids[revue.i];
-    const c = $("#swipe");
-    const suite = () => {
-      revue.i++; fait ? revue.faites++ : revue.pasFaites++;
-      basculer(id, fait);
-    };
-    if (c) { c.style.transition = "transform .22s ease-in"; c.style.transform = `translateX(${fait ? 140 : -140}%) rotate(${fait ? 18 : -18}deg)`; setTimeout(suite, 200); }
-    else suite();
+
+  function envoler(c, fait, id) {
+    const fin = () => { vus.add(id); fait ? compteur.faites++ : compteur.pasFaites++; if (navigator.vibrate) navigator.vibrate(30); basculer(id, fait); };
+    if (!c) return fin();
+    c.style.transition = "transform .25s ease-in, opacity .25s";
+    c.style.setProperty(fait ? "--oui" : "--non", 1);
+    c.style.transform = `translateX(${fait ? 150 : -150}%) rotate(${fait ? 22 : -22}deg)`;
+    c.style.opacity = "0.2";
+    setTimeout(fin, 230);
   }
-  // Glisser la carte
   let glisse = null;
   document.addEventListener("pointerdown", (ev) => {
-    const c = ev.target.closest("#swipe"); if (!c) return;
-    glisse = { x: ev.clientX, y: ev.clientY, c, dx: 0 }; c.setPointerCapture?.(ev.pointerId); c.style.transition = "none";
+    if (ev.target.closest("button,a,input,select")) return;
+    const c = ev.target.closest(".swipable"); if (!c) return;
+    glisse = { x: ev.clientX, y: ev.clientY, c, dx: 0, actif: false, pid: ev.pointerId };
   });
   document.addEventListener("pointermove", (ev) => {
     if (!glisse) return;
-    glisse.dx = ev.clientX - glisse.x;
-    const dy = (ev.clientY - glisse.y) * 0.2;
-    glisse.c.style.transform = `translate(${glisse.dx}px,${dy}px) rotate(${glisse.dx / 18}deg)`;
-    glisse.c.style.setProperty("--oui", Math.max(0, Math.min(1, glisse.dx / 90)));
-    glisse.c.style.setProperty("--non", Math.max(0, Math.min(1, -glisse.dx / 90)));
+    const dx = ev.clientX - glisse.x, dy = ev.clientY - glisse.y;
+    if (!glisse.actif) {
+      if (Math.abs(dy) > 12 && Math.abs(dy) > Math.abs(dx)) { glisse = null; return; } // c'est un défilement
+      if (Math.abs(dx) < 8) return;
+      glisse.actif = true; glisse.c.style.transition = "none"; glisse.c.setPointerCapture?.(glisse.pid); glisse.c.classList.add("tenue");
+    }
+    glisse.dx = dx;
+    glisse.c.style.transform = `translate(${dx}px,${dy * 0.15}px) rotate(${dx / 16}deg)`;
+    glisse.c.style.setProperty("--oui", Math.max(0, Math.min(1, dx / 90)));
+    glisse.c.style.setProperty("--non", Math.max(0, Math.min(1, -dx / 90)));
   });
   const finGlisse = () => {
     if (!glisse) return;
-    const { dx, c } = glisse; glisse = null;
-    if (Math.abs(dx) > 90) return decider(dx > 0);
-    c.style.transition = "transform .2s"; c.style.transform = ""; c.style.setProperty("--oui", 0); c.style.setProperty("--non", 0);
+    const { dx, c, actif } = glisse; glisse = null;
+    if (!actif) return;
+    c.classList.remove("tenue");
+    if (Math.abs(dx) > 90) return envoler(c, dx > 0, c.dataset.id);
+    c.style.transition = "transform .25s cubic-bezier(.2,1.4,.4,1)"; c.style.transform = ""; c.style.setProperty("--oui", 0); c.style.setProperty("--non", 0);
   };
   document.addEventListener("pointerup", finGlisse);
   document.addEventListener("pointercancel", finGlisse);
@@ -427,6 +441,7 @@
         const ok = p.prets === p.es.length;
         return `<section><a class="pret ${ok ? "ok" : "ko"} lien-pret" href="#revue"><div><div class="petit">Prêt pour demain, ${jourCourt(dateLocale(p.dm))} ? ATO et assessment</div>
           <div class="grand">${ok ? "✓ Tout est prêt" : `${p.es.length - p.prets} sur ${p.es.length} pas encore prêt${p.es.length - p.prets > 1 ? "s" : ""}`}</div></div><span class="bouton-revue">Revue ⇆</span></a></section>`; })()}
+      ${pile(aTraiter(null, now), now, filtre === "tous" ? "À traiter · toute la cellule" : "Mes tâches à traiter", "Rien à traiter d'ici demain soir")}
       <section><h2>Maintenant</h2><div class="grille-cartes">${cartesMaintenant(now)}</div></section>
       <section><div class="raccourcis">
         <a class="raccourci" href="#agenda"><span class="ico">◷</span>Agenda</a>
@@ -435,7 +450,7 @@
         <a class="raccourci" href="#rappels"><span class="ico">🔔</span>Rappels</a>
         <a class="raccourci" href="#" data-action="qr"><span class="ico">⇄</span>QR</a>
       </div></section>
-      <p class="discret" style="text-align:center;margin-top:18px">Données du ${D.maj.split("-").reverse().join("/")} · ${esc(D.exercice.note || "")}</p>`;
+      <p class="discret" style="text-align:center;margin-top:18px">Données du ${D.maj.split("-").reverse().join("/")} · ${esc(D.exercice.note || "")}<br>Version de l'appli : ${VERSION}</p>`;
   }
 
   function cartesMaintenant(now) {
@@ -481,7 +496,7 @@
       return { ...r, jour: r.date, debut, fin: debut ? new Date(debut.getTime() + 90 * 60000) : r.date < iso(now) ? new Date(0) : null };
     });
     const taches = D.echeances.filter((e) => e.mode === "medot" && concerne(e.qui));
-    return bandeau("medot", grand, petit, prochaine ? "Prochaine : " + esc(prochaine) : "") + `
+    return bandeau("medot", grand, petit, prochaine ? "Prochaine : " + esc(prochaine) : "") + pileMode("medot", now) + `
       <section><h2>Planning jusqu'à l'OPORD 2 DIV</h2><div class="frise">${frise}</div>
         <p class="discret">${esc(D.medot.note || "")}</p></section>
       <section><h2>Grandes réunions MEDOT</h2><div class="liste">${reus.map((r) => carteReunion(r, now, true)).join("") || '<p class="discret">Aucune pour ce filtre.</p>'}</div></section>
@@ -498,7 +513,7 @@
     const grand = a.prochain ? `CONOPS ${esc(a.prochain.num)}` : "Tous remis";
     const petit = [a.prochain ? "Prochain à remettre au G35" : "ATO", a.prochain ? `Remis ${jourCourt(dateLocale(a.prochain.remis))} 0800 · conçu le ${jj(a.prochain.concu)} · ${esc(personne(a.prochain.pilote).nom)}` : esc(D.ato.regle)];
     const autres = D.echeances.filter((e) => e.mode === "ato" && concerne(e.qui));
-    return bandeau("ato", grand, petit, a.prochain ? delai(a.prochain.l - now) : `${a.remis}/${a.total} remis`) + blocPret("ato", now) + `
+    return bandeau("ato", grand, petit, a.prochain ? delai(a.prochain.l - now) : `${a.remis}/${a.total} remis`) + pileMode("ato", now) + blocPret("ato", now) + `
       <section><div class="entete-section"><h2>Les CONOPS du G5</h2><span class="discret">${a.remis}/${a.total} remis</span></div>
         <div class="grille-ato">${cartes}</div><p class="discret">${esc(D.ato.regle)} ${esc(D.ato.note || "")}</p></section>
       <section><h2>Cocher un CONOPS remis</h2>${listeTaches(autres, now)}</section>
@@ -510,7 +525,7 @@
     const grand = s.prochain ? `BUB ${jourCourt(dateLocale(s.prochain.date))} 0800` : "Tous faits";
     const petit = ["Prochain point 8.2", `Présenté par ${esc(personne(D.assessment.presente).nom)} · ${s.faits}/${s.total} faits`];
     const contenu = D.assessment.contenu.map((c) => `<div class="carte"><b>${esc(c.titre)}</b><span>${esc(c.detail)}</span></div>`).join("");
-    return bandeau("assessment", grand, petit, s.prochain ? delai(limite(s.prochain) - now) : "") + blocPret("assessment", now) + `
+    return bandeau("assessment", grand, petit, s.prochain ? delai(limite(s.prochain) - now) : "") + pileMode("assessment", now) + blocPret("assessment", now) + `
       <section><h2>Contenu du point 8.2</h2><div class="grille-contenu">${contenu}</div></section>
       <section><h2>Points 8.2, jour par jour</h2>${listeTaches(s.es.filter((e) => concerne(e.qui)), now, "Le point 8.2 est porté par " + esc(personne(D.assessment.presente).nom) + ".")}</section>
       <section><h2>Dans le battle rhythm</h2>${rythmeMode("assessment", now)}</section>`;
@@ -616,7 +631,6 @@
     const v = location.hash.replace("#", "") || "accueil";
     const change = v !== vue;
     vue = VUES[v] ? v : "accueil";
-    if (change && vue === "revue") revue = null;
     rendre();
     if (change) window.scrollTo(0, 0);
   }
@@ -641,9 +655,8 @@
     else if (a === "notif") activerNotif();
     else if (a === "installer") invite?.prompt();
     else if (a === "ajouter") ajouterTache();
-    else if (a === "swipe-oui") decider(true);
-    else if (a === "swipe-non") decider(false);
-    else if (a === "revue-recommencer") { revue = null; rendre(); }
+    else if (a === "swipe") envoler(document.querySelector(`.pile .swipable[data-id="${CSS.escape(b.dataset.id)}"]`), b.dataset.fait === "1", b.dataset.id);
+    else if (a === "revue-recommencer") { for (const id of [...vus]) { const e = tacheParId(id); if (e && !estFaite(e)) vus.delete(id); } rendre(); }
     else if (a === "notif-test") notifier("Test G5", "Les notifications marchent sur ce téléphone.", "test");
   });
   document.addEventListener("change", (ev) => {
@@ -897,7 +910,12 @@
   let invite = null;
   window.addEventListener("beforeinstallprompt", (e) => { e.preventDefault(); invite = e; if (vue === "rappels") rendre(); });
   window.addEventListener("hashchange", router);
-  if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js");
+  if ("serviceWorker" in navigator) {
+    navigator.serviceWorker.register("sw.js").then((reg) => reg.update()).catch(() => {});
+    // Nouvelle version installée : on recharge une fois pour l'afficher tout de suite
+    let recharge = false;
+    navigator.serviceWorker.addEventListener("controllerchange", () => { if (!recharge && navigator.serviceWorker.controller) { recharge = true; location.reload(); } });
+  }
 
   async function charger() {
     D = await (await fetch("data.json", { cache: "no-cache" })).json();
