@@ -6,12 +6,13 @@ Petite appli web (installable sur téléphone) pour la cellule G5 : réunions du
 
 ## Ce qu'elle fait
 
-À l'ouverture, trois grands modes, avec leur état en direct :
+En haut de l'accueil, le **battle rhythm en cercle** (cadran de 07h à 19h) : aiguille sur l'heure, réunion en cours en surbrillance, réunions à venir qui s'allument en approchant (et clignotent à moins de 30 min). Dessous, quatre grands modes :
 
 | Mode | Ce qu'on voit |
 |---|---|
 | **MEDOT** | Frise des phases (MEDOT V2022) jusqu'à l'OPORD 2 DIV, phase en cours, grandes réunions (orientation, synthèse, DB, back-brief), tâches |
 | **ATO** | CONOPS 6005 à 6009 (remis, prochain, en retard), « Prêt pour demain ? », rythme ATO (PUB, TWG, TDB) |
+| **Planifier demain** | Qui va à chaque réunion, qui fait chaque tâche, ajout de tâches ; la répartition se partage par QR |
 | **Assessment** | Prochain point 8.2 au BUB, contenu (effets, points de décision, critères), « Prêt pour demain ? », points jour par jour |
 
 | Autre | Rôle |
