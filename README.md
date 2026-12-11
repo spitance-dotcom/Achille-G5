@@ -6,13 +6,13 @@ Petite appli web (installable sur téléphone) pour la cellule G5 : réunions du
 
 ## Ce qu'elle fait
 
-| Bloc | Contenu |
+| Onglet | Contenu |
 |---|---|
-| Maintenant | Pour chacun : réunion en cours, réunion suivante, prochaine chose à rendre |
-| Journée | Battle rhythm du jour choisi, réunion en cours surlignée |
-| Échéances | Ce qu'il faut rendre, quand, par qui (rouge = dépassé, or = moins de 24 h) |
-| Rappels | Fichier agenda `.ics` (fiable) ou notifications de l'appli |
-| Filtre | Tous / Simon / Alexandre / Florian (mémorisé sur le téléphone) |
+| Aujourd'hui | Pour chacun : réunion en cours, suivante, prochaine chose à rendre ; battle rhythm du jour |
+| Tâches | Chaque tâche avec une bascule **Pas fait** (gauche) / **Fait** (droite) ; rouge = en retard, or = moins de 24 h |
+| Bilan | % fait pour la cellule et par personne, tâches en retard, tâches des 48 h |
+| Rappels | Fichier agenda `.ics` (fiable), notifications de l'appli, installation |
+| Filtre (en haut) | Tous / Simon / Alexandre / Florian, mémorisé sur le téléphone. Choisir son prénom avant de cocher : la coche est signée. |
 
 ## Installer sur son téléphone
 
@@ -30,12 +30,24 @@ Tout est dans **`data.json`**. Sur GitHub : ouvrir le fichier, crayon ✏️, mo
 | Changer une heure de réunion | `battle_rhythm` → `heure` (format `"14:00"`, ou `null` si à fixer) |
 | Changer qui y va | `participants` : `["simon", "alexandre", "florian"]` |
 | Ajouter une échéance | copier une ligne de `echeances`, changer `date`, `heure` (facultatif), `titre`, `qui` |
-| Cocher une échéance faite | ajouter `"fait": true` |
+| Ajouter une tâche | copier une ligne de `echeances`, lui donner un `id` nouveau (court, sans espace) |
 | Changer les jours d'exercice | `exercice` → `debut` / `fin` |
 
 Attention aux virgules et guillemets : si la page affiche « Impossible de charger data.json », c'est une virgule en trop ou manquante.
 
 Après une mise à jour, chacun peut retélécharger le fichier `.ics` (les événements existants sont remplacés, pas dupliqués, dans la plupart des agendas).
+
+## Partage des coches entre téléphones
+
+Sans réglage, chaque téléphone garde ses propres coches. Pour que les coches soient communes à la cellule (5 minutes, une seule fois) :
+
+1. Créer une Google Sheet vide (nom libre, par exemple « G5 coches »).
+2. Dans la Sheet : **Extensions > Apps Script**. Effacer le contenu, coller celui de [`partage/apps-script.gs`](partage/apps-script.gs), enregistrer.
+3. **Déployer > Nouveau déploiement**, type **Application Web**. Exécuter en tant que : **Moi**. Qui a accès : **Tout le monde**. Cliquer **Déployer** et autoriser l'accès.
+4. Copier l'URL qui finit par `/exec`.
+5. Dans `data.json`, la coller dans `"partage_url": "…"` puis « Commit changes ».
+
+L'onglet Tâches affiche alors « Coches partagées avec toute la cellule ». Hors réseau, les coches restent sur le téléphone et partent au retour du réseau. La Sheet garde l'historique : qui a coché quoi et quand.
 
 ## Confidentialité
 

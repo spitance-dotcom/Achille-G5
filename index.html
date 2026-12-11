@@ -9,6 +9,8 @@
 <link rel="icon" href="icon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="icon-192.png">
 <meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="G5 BR">
 <link rel="stylesheet" href="style.css">
 </head>
@@ -18,53 +20,93 @@
     <h1 id="nom-exercice">Battle rhythm G5</h1>
     <div id="horloge" class="horloge"></div>
   </div>
-  <nav id="personnes" class="chips" aria-label="Filtrer par personne"></nav>
+  <nav id="personnes" class="chips defile haut" aria-label="Filtrer par personne"></nav>
 </header>
 
 <main>
-  <section>
-    <h2>Maintenant</h2>
-    <div id="maintenant" class="grille-maintenant"></div>
-  </section>
+  <!-- Onglet Aujourd'hui -->
+  <div class="onglet" id="o-jour">
+    <section>
+      <h2>Maintenant</h2>
+      <div id="maintenant" class="grille-cartes"></div>
+    </section>
+    <section>
+      <div class="entete-section"><h2>Journée</h2></div>
+      <div id="jours" class="chips defile"></div>
+      <div id="journee" class="liste"></div>
+      <div id="a-caler"></div>
+    </section>
+  </div>
 
-  <section>
-    <div class="entete-section">
-      <h2>Journée</h2>
-      <div id="jours" class="chips petits"></div>
-    </div>
-    <div id="journee"></div>
-    <div id="a-caler"></div>
-  </section>
-
-  <section>
-    <div class="entete-section">
-      <h2>Échéances</h2>
-      <label class="bascule"><input type="checkbox" id="voir-faites"> afficher les faites</label>
-    </div>
-    <div id="echeances"></div>
-  </section>
-
-  <section>
-    <h2>Rappels</h2>
-    <div class="grille-rappels">
-      <div class="carte">
-        <h3>Dans mon agenda <span class="badge">fiable</span></h3>
-        <p>Ajoute toutes les réunions et échéances de la personne choisie à ton agenda (Outlook, Google, iPhone), avec une alarme avant chaque réunion.</p>
-        <button id="btn-ics">Télécharger le fichier agenda (.ics)</button>
+  <!-- Onglet Tâches -->
+  <div class="onglet" id="o-taches" hidden>
+    <section>
+      <div class="entete-section">
+        <h2>Tâches</h2>
+        <div id="vue-taches" class="chips petits">
+          <button class="chip actif" data-v="afaire">À faire</button>
+          <button class="chip" data-v="toutes">Toutes</button>
+          <button class="chip" data-v="faites">Faites</button>
+        </div>
       </div>
-      <div class="carte">
-        <h3>Notifications de l'appli</h3>
-        <p>Alerte <select id="avance"><option>5</option><option selected>10</option><option>15</option></select> min avant chaque réunion. Marche tant que l'appli est ouverte ou récemment utilisée.</p>
-        <button id="btn-notif">Activer les notifications</button>
-        <p id="etat-notif" class="discret"></p>
+      <p id="etat-partage" class="discret"></p>
+      <div id="taches" class="liste"></div>
+    </section>
+  </div>
+
+  <!-- Onglet Bilan -->
+  <div class="onglet" id="o-bilan" hidden>
+    <section>
+      <h2>Bilan de la cellule</h2>
+      <div id="bilan-global"></div>
+    </section>
+    <section>
+      <h2>Par personne</h2>
+      <div id="bilan-personnes" class="grille-bilan"></div>
+    </section>
+    <section>
+      <h2>En retard</h2>
+      <div id="bilan-retard" class="liste"></div>
+    </section>
+    <section>
+      <h2>Dans les 48 h</h2>
+      <div id="bilan-48h" class="liste"></div>
+    </section>
+  </div>
+
+  <!-- Onglet Rappels -->
+  <div class="onglet" id="o-rappels" hidden>
+    <section>
+      <h2>Rappels</h2>
+      <div class="grille-cartes">
+        <div class="carte">
+          <h3>Dans mon agenda <span class="badge">fiable</span></h3>
+          <p>Ajoute les réunions et échéances de la personne choisie en haut à ton agenda (Outlook, Google, iPhone), avec une alarme avant chaque réunion.</p>
+          <button class="principal" id="btn-ics">Télécharger le fichier agenda (.ics)</button>
+        </div>
+        <div class="carte">
+          <h3>Notifications de l'appli</h3>
+          <p>Alerte <select id="avance"><option>5</option><option selected>10</option><option>15</option></select> min avant chaque réunion. Marche tant que l'appli est ouverte ou récemment utilisée.</p>
+          <button class="principal" id="btn-notif">Activer les notifications</button>
+          <p id="etat-notif" class="discret"></p>
+        </div>
+        <div class="carte">
+          <h3>Installer sur le téléphone</h3>
+          <p><b>iPhone :</b> Safari, bouton Partager, « Sur l'écran d'accueil ».<br><b>Android :</b> Chrome, menu ⋮, « Installer l'application ».</p>
+          <button class="principal" id="installer" hidden>Installer l'appli</button>
+        </div>
       </div>
-    </div>
-  </section>
+    </section>
+    <p id="maj" class="discret centre"></p>
+  </div>
 </main>
 
-<footer>
-  <span id="maj"></span> · <a href="#" id="installer" hidden>Installer l'appli</a>
-</footer>
+<nav class="barre-onglets" aria-label="Onglets">
+  <button data-o="o-jour" class="actif"><span class="ico">◷</span>Aujourd'hui</button>
+  <button data-o="o-taches"><span class="ico">☑</span>Tâches<span id="compteur" class="compteur" hidden></span></button>
+  <button data-o="o-bilan"><span class="ico">▤</span>Bilan</button>
+  <button data-o="o-rappels"><span class="ico">🔔</span>Rappels</button>
+</nav>
 
 <script src="app.js"></script>
 </body>

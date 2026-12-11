@@ -1,5 +1,5 @@
 // Cache hors ligne. data.json : réseau d'abord, cache en secours.
-const CACHE = "g5-br-v1";
+const CACHE = "g5-br-v2";
 const FICHIERS = ["./", "index.html", "style.css", "app.js", "data.json", "manifest.webmanifest", "icon.svg", "icon-192.png", "icon-512.png"];
 self.addEventListener("install", (e) => { e.waitUntil(caches.open(CACHE).then((c) => c.addAll(FICHIERS))); self.skipWaiting(); });
 self.addEventListener("activate", (e) => {

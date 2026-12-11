@@ -13,10 +13,19 @@
   let D = null;
   let filtre = localStorage.getItem("g5-filtre") || "tous";
   let jourChoisi = null;
+  let vueTaches = "afaire";
+  let ongletActif = localStorage.getItem("g5-onglet") || "o-jour";
+  // État des tâches : { id: { fait, par, quand } }. Local, ou partagé si partage_url est renseigné.
+  let etats = JSON.parse(localStorage.getItem("g5-etats") || "{}");
+  let partageOk = null;
 
   const personne = (id) => D.personnes.find((p) => p.id === id) || { id, nom: id, couleur: "#888" };
   const concerne = (liste) => filtre === "tous" || (liste || []).includes(filtre);
   const tags = (ids) => `<span class="qui">${(ids || []).map((id) => { const p = personne(id); return `<span class="tag" style="--c:${p.couleur}">${esc(p.nom)}</span>`; }).join("")}</span>`;
+  const idTache = (e) => e.id || `${e.date}-${e.titre}`;
+  const estFaite = (e) => { const s = etats[idTache(e)]; return s ? !!s.fait : !!e.fait; };
+  const limite = (e) => dateLocale(e.date, e.heure || "23:59");
+  const triTaches = (a, b) => (a.date + (a.heure || "99")).localeCompare(b.date + (b.heure || "99"));
 
   function joursExercice() {
     const out = [];
@@ -25,7 +34,6 @@
     return out;
   }
 
-  // Toutes les réunions datées (battle rhythm × jours d'exercice)
   function reunions() {
     const out = [];
     for (const j of joursExercice()) {
@@ -39,6 +47,20 @@
     return out;
   }
 
+  function delai(ms) {
+    const min = Math.round(ms / 60000);
+    if (min < 60) return `dans ${min} min`;
+    const h = Math.floor(min / 60), m = min % 60;
+    if (h < 24) return `dans ${h} h${m ? " " + pad(m) : ""}`;
+    return `dans ${Math.round(h / 24)} j`;
+  }
+
+  function libelleDate(e) {
+    if (e.libelle_date) return e.libelle_date;
+    return `${jourCourt(dateLocale(e.date))}${e.heure ? " " + e.heure.replace(":", "") : ""}`;
+  }
+
+  // ---------- En-tête ----------
   function rendrePersonnes() {
     const opts = [{ id: "tous", nom: "Tous" }, ...D.personnes];
     $("#personnes").innerHTML = opts.map((p) =>
@@ -48,6 +70,9 @@
     });
   }
 
+  function horloge() { const n = new Date(); $("#horloge").textContent = `${jourCourt(n)} · ${hm(n)}`; }
+
+  // ---------- Onglet Aujourd'hui ----------
   function rendreMaintenant() {
     const now = new Date();
     const rs = reunions();
@@ -56,81 +81,147 @@
       const siennes = rs.filter((r) => r.participants.includes(p.id));
       const enCours = siennes.find((r) => r.debut <= now && now < r.fin);
       const suivante = siennes.find((r) => r.debut > now);
-      const ech = D.echeances.filter((e) => !e.fait && e.qui.includes(p.id) && dateLocale(e.date, e.heure || "23:59") >= now)
-        .sort((a, b) => (a.date + (a.heure || "99")).localeCompare(b.date + (b.heure || "99")))[0];
+      const ech = D.echeances.filter((e) => !estFaite(e) && e.qui.includes(p.id)).sort(triTaches)[0];
       let html = `<div class="carte personne" style="--c:${p.couleur}"><div class="nom">${esc(p.nom)}</div><div class="role">${esc(p.role || "")}</div>`;
       html += enCours
         ? `<div class="ligne-etat">En ce moment : <b>${esc(enCours.titre)}</b> jusqu'à ${hm(enCours.fin)}</div>`
         : `<div class="ligne-etat libre">Pas de réunion en ce moment</div>`;
       if (suivante) html += `<div class="ligne-etat">Ensuite : <b>${esc(suivante.titre)}</b> ${suivante.jour === iso(now) ? "à" : jourCourt(suivante.debut) + " à"} ${hm(suivante.debut)} (${delai(suivante.debut - now)})</div>`;
-      if (ech) html += `<div class="ligne-etat">À rendre : <b>${esc(ech.titre)}</b>, ${esc(libelleDate(ech))}</div>`;
+      if (ech) html += `<div class="ligne-etat">${limite(ech) < now ? '<span class="c-rouge">En retard</span>' : "À rendre"} : <b>${esc(ech.titre)}</b>, ${esc(libelleDate(ech))}</div>`;
       return html + "</div>";
     }).join("");
   }
 
-  function delai(ms) {
-    const min = Math.round(ms / 60000);
-    if (min < 60) return `dans ${min} min`;
-    const h = Math.floor(min / 60), m = min % 60;
-    if (h < 24) return `dans ${h} h${m ? " " + pad(m) : ""}`;
-    return `dans ${Math.round(h / 24)} j`;
-  }
-
   function rendreJours() {
-    const js = joursExercice();
-    const auj = iso(new Date());
+    const js = joursExercice(), auj = iso(new Date());
     if (!jourChoisi) jourChoisi = js.includes(auj) ? auj : (auj < js[0] ? js[0] : js[js.length - 1]);
-    $("#jours").innerHTML = js.map((j) => {
-      const d = dateLocale(j);
-      return `<button class="chip ${j === jourChoisi ? "actif" : ""}" data-j="${j}">${j === auj ? "Auj." : jourCourt(d)}</button>`;
-    }).join("");
-    $("#jours").querySelectorAll(".chip").forEach((b) => b.onclick = () => { jourChoisi = b.dataset.j; toutRendre(); });
+    $("#jours").innerHTML = js.map((j) => `<button class="chip ${j === jourChoisi ? "actif" : ""}" data-j="${j}">${j === auj ? "Auj." : jourCourt(dateLocale(j))}</button>`).join("");
+    $("#jours").querySelectorAll(".chip").forEach((b) => b.onclick = () => { jourChoisi = b.dataset.j; rendreJours(); rendreJournee(); });
   }
 
   function rendreJournee() {
     const now = new Date();
     const rs = reunions().filter((r) => r.jour === jourChoisi && concerne(r.participants));
-    if (!rs.length) { $("#journee").innerHTML = `<p class="discret">Aucune réunion pour ce filtre.</p>`; }
-    else $("#journee").innerHTML = `<table><thead><tr><th>Heure</th><th>Réunion</th><th class="col-pilote">Pilote</th><th>Qui</th></tr></thead><tbody>${
-      rs.map((r) => {
-        const cls = now >= r.fin ? "passe" : now >= r.debut ? "encours" : "";
-        return `<tr class="${cls}"><td class="h">${r.heure.replace(":", "")}</td><td><b>${esc(r.titre)}</b> · ${esc(r.libelle)}<div class="obj">${esc(r.objet)}${r.note ? " · " + esc(r.note) : ""}</div></td><td class="col-pilote">${esc(r.pilote)}</td><td>${tags(r.participants)}</td></tr>`;
-      }).join("")}</tbody></table>`;
+    $("#journee").innerHTML = rs.length ? rs.map((r) => {
+      const cls = now >= r.fin ? "passe" : now >= r.debut ? "encours" : "";
+      return `<div class="carte reu ${cls}"><div class="h">${r.heure.replace(":", "")}</div><div><b>${esc(r.titre)}</b> · ${esc(r.libelle)}<div class="obj">${esc(r.objet)} · pilote ${esc(r.pilote)}${r.note ? " · " + esc(r.note) : ""}</div>${tags(r.participants)}</div></div>`;
+    }).join("") : `<p class="discret">Aucune réunion pour ce filtre.</p>`;
     const aCaler = D.battle_rhythm.filter((r) => !r.heure && concerne(r.participants));
-    $("#a-caler").innerHTML = aCaler.map((r) => `<div class="carte"><b>${esc(r.titre)}</b> · ${esc(r.objet)} <span class="discret">(${esc(r.note || "heure à fixer")})</span> ${tags(r.participants)}</div>`).join("");
+    $("#a-caler").innerHTML = aCaler.map((r) => `<div class="carte"><b>${esc(r.titre)}</b> · ${esc(r.objet)} <span class="discret">(${esc(r.note || "heure à fixer")})</span>${tags(r.participants)}</div>`).join("");
   }
 
-  function libelleDate(e) {
-    if (e.libelle_date) return e.libelle_date;
-    const d = dateLocale(e.date);
-    return `${jourCourt(d)}${e.heure ? " " + e.heure.replace(":", "") : ""}`;
+  // ---------- Onglet Tâches ----------
+  function classeTache(e, now) {
+    if (estFaite(e)) return { cls: "fait", reste: "faite" };
+    const l = limite(e);
+    if (l < now) return { cls: "retard", reste: "en retard" };
+    if (l - now < 24 * 3600e3) return { cls: "bientot", reste: delai(l - now) };
+    return { cls: "", reste: delai(l - now) };
   }
 
-  function rendreEcheances() {
-    const now = new Date(), auj = iso(now);
-    const voirFaites = $("#voir-faites").checked;
-    const es = D.echeances.filter((e) => concerne(e.qui) && (voirFaites || !e.fait))
-      .sort((a, b) => (a.date + (a.heure || "99")).localeCompare(b.date + (b.heure || "99")));
-    if (!es.length) { $("#echeances").innerHTML = `<p class="discret">Rien à rendre pour ce filtre.</p>`; return; }
-    $("#echeances").innerHTML = `<table class="ech-jour"><thead><tr><th>Quand</th><th>Quoi</th><th>Qui</th></tr></thead><tbody>${
-      es.map((e) => {
-        const limite = dateLocale(e.date, e.heure || "23:59");
-        let cls = "", reste = "";
-        if (e.fait) { cls = "fait"; reste = "fait"; }
-        else if (limite < now) { cls = "retard"; reste = "dépassée"; }
-        else if (e.date === auj || limite - now < 24 * 3600e3) { cls = "bientot"; reste = delai(limite - now); }
-        else reste = delai(limite - now);
-        return `<tr class="${cls}"><td class="d">${esc(libelleDate(e))}<div class="reste">${reste}</div></td><td>${esc(e.titre)}${e.pour ? `<div class="obj">à remettre au ${esc(e.pour)}</div>` : ""}</td><td>${tags(e.qui)}</td></tr>`;
-      }).join("")}</tbody></table>`;
+  function carteTache(e, now, avecBascule = true) {
+    const { cls, reste } = classeTache(e, now);
+    const f = estFaite(e), s = etats[idTache(e)];
+    const par = f && s && s.par ? `<div class="par">cochée par ${esc(personne(s.par).nom)}${s.quand ? ", " + jourCourt(new Date(s.quand)) + " " + hm(new Date(s.quand)) : ""}</div>` : "";
+    return `<div class="carte tache ${cls}">
+      <div class="haut"><div class="intitule">${esc(e.titre)}${e.pour ? `<div class="obj">à remettre au ${esc(e.pour)}</div>` : ""}</div>
+        <div><div class="quand">${esc(libelleDate(e))}</div><div class="reste">${reste}</div></div></div>
+      ${tags(e.qui)}
+      ${avecBascule ? `<div class="bascule" data-id="${esc(idTache(e))}">
+        <button class="non ${f ? "" : "on"}" data-fait="0" aria-pressed="${!f}">Pas fait</button>
+        <button class="oui ${f ? "on" : ""}" data-fait="1" aria-pressed="${f}">Fait ✓</button></div>` : ""}${par}
+    </div>`;
   }
 
-  function horloge() {
-    const n = new Date();
-    $("#horloge").textContent = `${jourCourt(n)} · ${hm(n)}`;
+  function rendreTaches() {
+    const now = new Date();
+    const es = D.echeances.filter((e) => concerne(e.qui))
+      .filter((e) => vueTaches === "toutes" || (vueTaches === "faites") === estFaite(e)).sort(triTaches);
+    $("#taches").innerHTML = es.length ? es.map((e) => carteTache(e, now)).join("")
+      : `<p class="discret">${vueTaches === "afaire" ? "Tout est fait pour ce filtre." : "Rien à afficher."}</p>`;
+    $("#taches").querySelectorAll(".bascule button").forEach((b) => b.onclick = () => basculer(b.parentElement.dataset.id, b.dataset.fait === "1"));
+    $("#vue-taches").querySelectorAll(".chip").forEach((c) => c.classList.toggle("actif", c.dataset.v === vueTaches));
+    const nb = D.echeances.filter((e) => concerne(e.qui) && !estFaite(e) && limite(e) < now).length;
+    $("#compteur").hidden = !nb; $("#compteur").textContent = nb;
+    $("#etat-partage").textContent = !D.partage_url
+      ? "Les coches sont enregistrées sur ce téléphone uniquement."
+      : partageOk === false ? "Partage injoignable : coches gardées sur ce téléphone, renvoyées au retour du réseau."
+      : "Coches partagées avec toute la cellule.";
+  }
+
+  function basculer(id, fait) {
+    etats[id] = { fait, par: filtre !== "tous" ? filtre : "", quand: new Date().toISOString() };
+    localStorage.setItem("g5-etats", JSON.stringify(etats));
+    envoyer(id);
+    toutRendre();
+  }
+
+  // ---------- Partage (facultatif, Google Apps Script) ----------
+  let enAttente = JSON.parse(localStorage.getItem("g5-en-attente") || "[]");
+  async function envoyer(id) {
+    if (!D.partage_url) return;
+    if (!enAttente.includes(id)) enAttente.push(id);
+    localStorage.setItem("g5-en-attente", JSON.stringify(enAttente));
+    await viderFile();
+  }
+  async function viderFile() {
+    if (!D.partage_url) return;
+    while (enAttente.length) {
+      const id = enAttente[0];
+      try {
+        const r = await fetch(D.partage_url, { method: "POST", headers: { "Content-Type": "text/plain;charset=utf-8" }, body: JSON.stringify({ id, ...etats[id] }) });
+        if (!r.ok) throw new Error(r.status);
+        enAttente.shift(); localStorage.setItem("g5-en-attente", JSON.stringify(enAttente)); partageOk = true;
+      } catch { partageOk = false; return; }
+    }
+  }
+  async function recupererPartage() {
+    if (!D.partage_url) return;
+    await viderFile();
+    try {
+      const r = await fetch(D.partage_url, { cache: "no-store" });
+      const j = await r.json();
+      for (const [id, s] of Object.entries(j.etats || {})) if (!enAttente.includes(id)) etats[id] = s;
+      localStorage.setItem("g5-etats", JSON.stringify(etats));
+      partageOk = true;
+    } catch { partageOk = false; }
+    toutRendre();
+  }
+
+  // ---------- Onglet Bilan ----------
+  function chiffres(liste, now) {
+    const faites = liste.filter(estFaite).length;
+    const retard = liste.filter((e) => !estFaite(e) && limite(e) < now).length;
+    return { total: liste.length, faites, retard, afaire: liste.length - faites - retard };
+  }
+  const grille = (c) => `<div class="grille-chiffres"><div><b class="c-vert">${c.faites}</b><span>faites</span></div><div><b class="c-or">${c.afaire}</b><span>à venir</span></div><div><b class="c-rouge">${c.retard}</b><span>en retard</span></div></div>`;
+  const pct = (c) => c.total ? Math.round(100 * c.faites / c.total) : 0;
+
+  function rendreBilan() {
+    const now = new Date();
+    const liste = D.echeances.filter((e) => concerne(e.qui));
+    const g = chiffres(liste, now);
+    $("#bilan-global").innerHTML = `<div class="carte"><div class="gros">${pct(g)} %</div><div class="discret">${g.faites} tâches faites sur ${g.total}${filtre === "tous" ? "" : " · " + esc(personne(filtre).nom)}</div><div class="jauge"><div style="width:${pct(g)}%"></div></div>${grille(g)}</div>`;
+    $("#bilan-personnes").innerHTML = D.personnes.map((p) => {
+      const c = chiffres(D.echeances.filter((e) => e.qui.includes(p.id)), now);
+      return `<div class="carte personne" style="--c:${p.couleur}"><div class="haut" style="display:flex;justify-content:space-between"><span class="nom">${esc(p.nom)}</span><b>${pct(c)} %</b></div><div class="jauge"><div style="width:${pct(c)}%"></div></div>${grille(c)}</div>`;
+    }).join("");
+    const retard = liste.filter((e) => !estFaite(e) && limite(e) < now).sort(triTaches);
+    $("#bilan-retard").innerHTML = retard.length ? retard.map((e) => carteTache(e, now, false)).join("") : `<p class="discret c-vert">Aucune tâche en retard.</p>`;
+    const bientot = liste.filter((e) => !estFaite(e) && limite(e) >= now && limite(e) - now < 48 * 3600e3).sort(triTaches);
+    $("#bilan-48h").innerHTML = bientot.length ? bientot.map((e) => carteTache(e, now, false)).join("") : `<p class="discret">Rien d'autre dans les 48 h.</p>`;
+  }
+
+  // ---------- Onglets ----------
+  function montrerOnglet(id) {
+    ongletActif = id; localStorage.setItem("g5-onglet", id);
+    document.querySelectorAll(".onglet").forEach((o) => o.hidden = o.id !== id);
+    document.querySelectorAll(".barre-onglets button").forEach((b) => b.classList.toggle("actif", b.dataset.o === id));
+    window.scrollTo(0, 0);
   }
 
   function toutRendre() {
-    rendrePersonnes(); rendreJours(); rendreMaintenant(); rendreJournee(); rendreEcheances(); horloge();
+    rendrePersonnes(); rendreJours(); rendreMaintenant(); rendreJournee(); rendreTaches(); rendreBilan(); horloge(); etatNotif();
   }
 
   // ---------- Export agenda (.ics) ----------
@@ -153,8 +244,8 @@
         `DESCRIPTION:${icsTxt(`${r.objet}\nPilote : ${r.pilote}\nG5 : ${r.participants.map((id) => personne(id).nom).join(", ")}${r.note ? "\n" + r.note : ""}`)}`,
         "BEGIN:VALARM", "ACTION:DISPLAY", `DESCRIPTION:${icsTxt(r.titre)}`, `TRIGGER:-PT${avance}M`, "END:VALARM", "END:VEVENT");
     }
-    for (const e of D.echeances.filter((e) => !e.fait && concerne(e.qui))) {
-      const uid = `ech-${e.date}-${e.titre.replace(/[^a-z0-9]/gi, "").slice(0, 30)}@g5-br`;
+    for (const e of D.echeances.filter((e) => !estFaite(e) && concerne(e.qui))) {
+      const uid = `ech-${idTache(e).replace(/[^a-z0-9-]/gi, "").slice(0, 40)}@g5-br`;
       const resume = `À rendre : ${e.titre}${e.libelle_date ? " (" + e.libelle_date + ")" : ""}`;
       const desc = `${e.pour ? "À remettre au " + e.pour + "\n" : ""}Qui : ${e.qui.map((id) => personne(id).nom).join(", ")}`;
       L.push("BEGIN:VEVENT", `UID:${uid}`, `DTSTAMP:${stamp}`);
@@ -169,11 +260,9 @@
         "BEGIN:VALARM", "ACTION:DISPLAY", `DESCRIPTION:${icsTxt(resume)}`, `TRIGGER:${e.heure ? "-PT12H" : "-PT6H"}`, "END:VALARM", "END:VEVENT");
     }
     L.push("END:VCALENDAR");
-    // Lignes pliées à 75 octets environ (RFC 5545)
-    const txt = L.map((l) => l.length <= 74 ? l : l.match(/.{1,73}/g).join("\r\n ")).join("\r\n") + "\r\n";
-    const blob = new Blob([txt], { type: "text/calendar;charset=utf-8" });
+    const txt = L.map((l) => l.length <= 74 ? l : l.match(/.{1,60}/g).join("\r\n ")).join("\r\n") + "\r\n";
     const a = document.createElement("a");
-    a.href = URL.createObjectURL(blob);
+    a.href = URL.createObjectURL(new Blob([txt], { type: "text/calendar;charset=utf-8" }));
     a.download = `G5-${filtre === "tous" ? "cellule" : personne(filtre).nom}.ics`;
     document.body.appendChild(a); a.click(); a.remove();
     setTimeout(() => URL.revokeObjectURL(a.href), 5000);
@@ -182,7 +271,7 @@
   // ---------- Notifications locales ----------
   function etatNotif() {
     const el = $("#etat-notif");
-    if (!("Notification" in window)) { el.textContent = "Navigateur sans notifications. Sur iPhone : ajoute l'appli à l'écran d'accueil d'abord (Partager > Sur l'écran d'accueil)."; return; }
+    if (!("Notification" in window)) { el.textContent = "Ce navigateur ne permet pas les notifications. Sur iPhone : installe d'abord l'appli sur l'écran d'accueil."; $("#btn-notif").hidden = true; return; }
     el.textContent = Notification.permission === "granted"
       ? `Activées pour : ${filtre === "tous" ? "toute la cellule" : personne(filtre).nom}.`
       : Notification.permission === "denied" ? "Refusées dans les réglages du navigateur." : "";
@@ -212,9 +301,9 @@
       }
     }
     for (const e of D.echeances) {
-      if (e.fait || !e.heure || !concerne(e.qui)) continue;
-      const k = `ech-${e.date}-${e.titre}`;
-      const t = dateLocale(e.date, e.heure).getTime() - now;
+      if (estFaite(e) || !e.heure || !concerne(e.qui)) continue;
+      const k = `ech-${idTache(e)}`;
+      const t = limite(e).getTime() - now;
       if (t > 0 && t <= 12 * 3600e3 && !deja.includes(k)) {
         ajouter(k);
         notifier(`À rendre ${libelleDate(e)}`, `${e.titre} · ${e.qui.map((id) => personne(id).nom).join(", ")}`, k);
@@ -227,28 +316,29 @@
     const rep = await fetch("data.json", { cache: "no-cache" });
     D = await rep.json();
     $("#nom-exercice").textContent = D.exercice.nom;
-    $("#maj").textContent = `Données mises à jour le ${D.maj.split("-").reverse().join("/")} · ${D.exercice.note || ""}`;
-    toutRendre(); etatNotif();
+    $("#maj").textContent = `Données du ${D.maj.split("-").reverse().join("/")} · ${D.exercice.note || ""}`;
+    toutRendre();
+    recupererPartage();
   }
 
-  $("#voir-faites").onchange = rendreEcheances;
+  document.querySelectorAll(".barre-onglets button").forEach((b) => b.onclick = () => montrerOnglet(b.dataset.o));
+  $("#vue-taches").querySelectorAll(".chip").forEach((c) => c.onclick = () => { vueTaches = c.dataset.v; rendreTaches(); });
   $("#btn-ics").onclick = exporterIcs;
   $("#avance").value = localStorage.getItem("g5-avance") || "10";
   $("#avance").onchange = (e) => localStorage.setItem("g5-avance", e.target.value);
   $("#btn-notif").onclick = async () => {
-    if (!("Notification" in window)) return etatNotif();
     const p = await Notification.requestPermission();
     etatNotif();
     if (p === "granted") notifier("Rappels activés", `Alerte ${$("#avance").value} min avant chaque réunion.`, "test");
   };
-
   let invite = null;
   window.addEventListener("beforeinstallprompt", (e) => { e.preventDefault(); invite = e; $("#installer").hidden = false; });
-  $("#installer").onclick = (ev) => { ev.preventDefault(); invite?.prompt(); };
-
+  $("#installer").onclick = () => invite?.prompt();
   if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js");
 
+  montrerOnglet(ongletActif);
   charger().catch((e) => { $("#maintenant").innerHTML = `<p class="discret">Impossible de charger data.json (${esc(e.message)}).</p>`; });
-  setInterval(() => { if (!D) return; horloge(); rendreMaintenant(); rendreJournee(); rendreEcheances(); verifierRappels(); }, 30000);
+  setInterval(() => { if (!D) return; horloge(); rendreMaintenant(); rendreJournee(); rendreTaches(); rendreBilan(); verifierRappels(); }, 30000);
+  setInterval(() => { if (D && !document.hidden) recupererPartage(); }, 60000);
   document.addEventListener("visibilitychange", () => { if (!document.hidden && D) charger().then(verifierRappels); });
 })();
