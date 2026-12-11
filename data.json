@@ -59,7 +59,7 @@
         "objet": "FRAGO phase 2 CA, analyse de mission, RFI ; orientation initiale à 1030",
         "etapes": [
           "Phase préalable courte : FRAGO, analyse de mission, RFI (0800-1000)",
-          "Orientation initiale devant le SEM, Flo présente (1030)"
+          "Orientation initiale devant le CEM, Flo présente (1030)"
         ]
       },
       {
@@ -72,7 +72,7 @@
           "Préparation : canevas des facteurs (1100)",
           "GPPO phase 1 : analyse des facteurs (1300-1500)",
           "Consolidation : effet majeur, directives (1500-1630)",
-          "Synthèse et directives devant le SEM, clôt la phase 1 (1630)"
+          "Synthèse et directives devant le CEM, clôt la phase 1 (1630)"
         ]
       },
       {
@@ -84,10 +84,10 @@
         "etapes": [
           "Lancement des MA, gabarit DB (13/12 1700)",
           "GPPO : MA et ME (14/12 0830-1130)",
-          "Point MA devant le SEM (14/12 1130)",
+          "Point MA devant le CEM (14/12 1130)",
           "Confrontation, Simon préside, Flo anime (14/12 1400-1630)",
           "Comparaison et recommandation (1630)",
-          "Pré-DB devant le SEM (1700), intégration (1730)"
+          "Pré-DB devant le CEM (1700), intégration (1730)"
         ]
       },
       {
@@ -129,7 +129,7 @@
       {
         "date": "2026-12-13",
         "heure": "10:30",
-        "titre": "Orientation initiale (SEM)",
+        "titre": "Orientation initiale (CEM)",
         "qui": [
           "florian",
           "simon"
@@ -138,7 +138,7 @@
       {
         "date": "2026-12-13",
         "heure": "16:30",
-        "titre": "Synthèse et directives (SEM)",
+        "titre": "Synthèse et directives (CEM)",
         "qui": [
           "florian",
           "simon",
@@ -148,7 +148,7 @@
       {
         "date": "2026-12-14",
         "heure": "11:30",
-        "titre": "Point MA (SEM)",
+        "titre": "Point MA (CEM)",
         "qui": [
           "florian",
           "simon"
@@ -166,7 +166,7 @@
       {
         "date": "2026-12-14",
         "heure": "17:00",
-        "titre": "Pré-DB (SEM)",
+        "titre": "Pré-DB (CEM)",
         "qui": [
           "florian",
           "simon",
@@ -205,11 +205,11 @@
     "plan": {
       "nom": "Plan C · hybride (retenu)",
       "objectif": "DB prêt à être répété mardi 15/12 à 0900",
-      "principe": "Rien après 1800, pas de réunion entre 1200 et 1400 le 14. Chaque rendez-vous SEM dure 30 min.",
+      "principe": "Rien après 1800, pas de réunion entre 1200 et 1400 le 14. Chaque rendez-vous CEM dure 30 min.",
       "repartition": [
         {
           "qui": "florian",
-          "role": "100 % MEDOT : anime le GPPO, présente les réunions SEM et le DB. Statut MEDOT au point G5 transmis par Simon."
+          "role": "100 % MEDOT : anime le GPPO, présente les réunions CEM et le DB. Statut MEDOT au point G5 transmis par Simon."
         },
         {
           "qui": "simon",
@@ -420,7 +420,7 @@
           "debut": "17:30",
           "fin": "18:00",
           "phase": "Phase 2",
-          "titre": "Intégration des décisions du SEM dans le DB",
+          "titre": "Intégration des décisions du CEM dans le DB",
           "court": "Intégration",
           "preside": "florian",
           "qui": [

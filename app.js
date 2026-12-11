@@ -1,7 +1,7 @@
 // G5 · ACHILLE 2 · appli statique. Toutes les données sont dans data.json.
 (() => {
   "use strict";
-  const VERSION = "2026-12-11 v10";
+  const VERSION = "2026-12-11 v11";
   const $ = (s) => document.querySelector(s);
   const $$ = (s) => document.querySelectorAll(s);
   const pad = (n) => String(n).padStart(2, "0");
@@ -369,7 +369,22 @@
     const rem = D.ato.liste.filter((x) => x.remis === jour && !x.non_joue).map((x) => { const d = dateLocale(jour, "08:00"); return { debut: new Date(d - 10 * 60000), fin: d, titre: `Remise CONOPS ${x.num}`, court: `▲ ${x.num}`, coul: "var(--or)", qui: [x.pilote] }; });
     return [...trav, ...reu, ...rem].sort((a, b) => a.debut - b.debut);
   }
+  // Journée d'une personne : ses réunions, ses créneaux MEDOT, son travail ATO et ses remises
+  function itemsPersonne(pid, jour) {
+    const it = [
+      ...itemsReunions(jour).filter((r) => (r.qui || []).includes(pid)),
+      ...itemsMedot(jour).filter((r) => (r.qui || []).includes(pid)),
+      ...itemsAto(jour).filter((r) => (r.qui || []).includes(pid)),
+    ];
+    const vus = new Set();
+    return it.filter((r) => { const k = r.debut.getTime() + "|" + r.court; if (vus.has(k)) return false; vus.add(k); return true; })
+      .sort((a, b) => a.debut - b.debut || (b.fin - b.debut) - (a.fin - a.debut));
+  }
   function cadranItems(items, now, live, titre, sousTitre, jour, accent = "var(--or)") {
+    // Deux couloirs quand deux créneaux se chevauchent (extérieur / intérieur)
+    const fins = [0, 0];
+    items.forEach((r) => { r.couloir = r.debut >= fins[0] ? 0 : 1; fins[r.couloir] = Math.max(fins[r.couloir], r.fin); });
+    items.forEach((r) => { r.partage = r.couloir === 1 || items.some((x) => x !== r && x.couloir === 1 && x.debut < r.fin && x.fin > r.debut); });
     const C = 180, R = 112, L = 20;
     const ang = (d) => (((d.getHours() % 12) + d.getMinutes() / 60) / 12) * 2 * Math.PI - Math.PI / 2;
     const pt = (a, r) => [C + r * Math.cos(a), C + r * Math.sin(a)];
@@ -405,7 +420,8 @@
       const ecart = idx % 2 ? 30 : 16;
       const [lx, ly] = pt((a1 + a2) / 2 + (a2 < a1 ? Math.PI : 0), R + L / 2 + ecart);
       if (r.sem) svg += `<path d="${arc(a1 + 0.01, a2 - 0.01, R + L / 2 + 4)}" class="c-sem" opacity="${Math.max(op, .4).toFixed(2)}"/>`;
-      svg += `<path d="${arc(a1 + 0.012, a2 - 0.012, R)}" class="c-arc ${cls}" stroke="${r.coul}" stroke-width="${cls === "actif" ? L + 6 : L - 2}" opacity="${op.toFixed(2)}" ${cls ? 'filter="url(#lueur)"' : ""}/>
+      const rr = r.partage ? (r.couloir ? R - L / 4 - 1 : R + L / 4 + 1) : R, ep = r.partage ? L / 2 - 1 : L - 2;
+      svg += `<path d="${arc(a1 + 0.012, a2 - 0.012, rr)}" class="c-arc ${cls}" stroke="${r.coul}" stroke-width="${cls === "actif" ? ep + (r.partage ? 3 : 6) : ep}" opacity="${op.toFixed(2)}" ${cls ? 'filter="url(#lueur)"' : ""}/>
         <text x="${lx.toFixed(1)}" y="${ly.toFixed(1)}" text-anchor="${lx > C + 25 ? "start" : lx < C - 25 ? "end" : "middle"}" class="c-lib ${cls}" opacity="${Math.max(op, 0.5).toFixed(2)}" fill="${r.coul}">${esc(r.court)}</text>`;
     });
     const h = now.getHours();
@@ -480,21 +496,18 @@
     return m ? `<div class="moment"><span class="moment-e">${m[2]}</span>${esc(m[3])}</div>` : "";
   }
 
-  // Carrousel de trois cadrans : réunions, MEDOT, ATO
+  // Carrousel de trois cadrans : la journée de Simon, de Flo et d'Alex
   let carIndex = Number(sessionStorage.getItem("g5-car") || 0), cadJour = null;
   function blocCadran(now) {
     const js = joursExercice(), j = iso(now);
     const live = js.includes(j);
     const jour = live ? j : (j < js[0] ? js[0] : js[js.length - 1]);
-    const jm = cadJour && joursPlan().includes(cadJour) ? cadJour : jourMedotDefaut(now);
-    const jMedLive = jm === j;
-    const slides = [
-      { nom: "Réunions", html: cadranItems(itemsReunions(jour), now, live, "RÉUNIONS", "", jour, "var(--or)") },
-      { nom: "MEDOT", html: cadranItems(itemsMedot(jm), now, jMedLive, "MEDOT", "", jm, "var(--medot)") + `<div class="seg mini">${joursPlan().map((x) => `<button class="seg-b ${x === jm ? "on" : ""}" data-cadjour="${x}">${jourCourt(dateLocale(x))}</button>`).join("")}</div>` },
-      { nom: "ATO", html: cadranItems(itemsAto(jour), now, live, "ATO", "", jour, "var(--ato)") },
-    ];
+    const cj = cadJour && js.includes(cadJour) ? cadJour : jour, cjLive = live && cj === j;
+    const ordre = ["simon", "florian", "alexandre"].map(personne).filter(Boolean);
+    const slides = ordre.map((p) => ({ nom: p.nom, html: cadranItems(itemsPersonne(p.id, cj), now, cjLive, p.nom.toUpperCase(), "", cj, p.couleur) }));
     return `<section class="carrousel"><div class="car-piste" id="piste">${slides.map((sl, k) => `<div class="car-slide" data-k="${k}">${sl.html}</div>`).join("")}</div>
       <div class="car-points">${slides.map((sl, k) => `<button class="car-point ${k === carIndex ? "on" : ""}" data-car="${k}">${sl.nom}</button>`).join("")}</div>
+      <div class="seg mini">${js.map((x) => `<button class="seg-b ${x === cj ? "on" : ""}" data-cadjour="${x}">${jourCourt(dateLocale(x)).replace(/\/\d+$/, "")}</button>`).join("")}</div>
       ${live ? "" : `<div class="discret centre-txt">Exercice du ${jj(js[0])} au ${jj(js[js.length - 1])} · <a href="#agenda">Agenda</a></div>`}</section>`;
   }
   function majCarrousel() {
@@ -609,11 +622,11 @@
     const lignes = acts.map((a) => {
       const d = dateLocale(a.date, a.debut), f = dateLocale(a.date, a.fin);
       const etat = now >= f ? "passe" : now >= d ? "encours" : "";
-      const preside = a.preside === "sem" ? "SEM" : a.preside === "colonel" ? "Colonel" : personne(a.preside).nom;
+      const preside = a.preside === "sem" ? "CEM" : a.preside === "colonel" ? "Colonel" : personne(a.preside).nom;
       return `<div class="act ${PHASE_CLS[a.phase] || ""} ${etat} ${a.sem ? "sem" : ""}">
         <div class="act-h">${a.debut.replace(":", "")}<small>${a.fin.replace(":", "")}</small></div>
         <div class="act-c"><div class="act-t">${esc(a.titre)}</div>
-          <div class="obj">${a.sem ? '<span class="badge-sem">SEM</span> ' : ""}Préside : ${esc(preside)}${a.gppo ? " · avec les correspondants" : ""}</div>
+          <div class="obj">${a.sem ? '<span class="badge-sem">CEM</span> ' : ""}Préside : ${esc(preside)}${a.gppo ? " · avec les correspondants" : ""}</div>
           <div class="act-l">→ ${esc(a.livrable)}</div>${tags(a.qui)}</div></div>`;
     }).join("");
     const rep = P.repartition.map((r) => `<div class="rep"><span class="tag" style="--c:${personne(r.qui).couleur}">${esc(personne(r.qui).nom)}</span><span>${esc(r.role)}</span></div>`).join("");
@@ -623,7 +636,7 @@
       <section><h2>Programme${mq === "tous" ? "" : " de " + esc(personne(mq).nom)}</h2>
         <div class="seg">${[{ id: "tous", nom: "Tous" }, ...D.personnes].map((p) => `<button class="seg-b ${mq === p.id ? "on" : ""}" data-medotqui="${p.id}">${esc(p.nom)}</button>`).join("")}</div>
         <div class="seg">${chips}</div>
-        <div class="legende"><span class="ph-pre">Préalable</span><span class="ph-1">Phase 1</span><span class="ph-2">Phase 2</span><span class="ph-db">DB</span><span class="sem-l">Devant le SEM</span></div>
+        <div class="legende"><span class="ph-pre">Préalable</span><span class="ph-1">Phase 1</span><span class="ph-2">Phase 2</span><span class="ph-db">DB</span><span class="sem-l">Devant le CEM</span></div>
         <div class="liste">${lignes || '<p class="discret">Rien ce jour pour ce filtre.</p>'}</div>
         <p class="discret">Correspondants ${esc(P.correspondants)}</p></section>`;
   }
