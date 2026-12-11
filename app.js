@@ -188,6 +188,104 @@
     toutRendre();
   }
 
+  // ---------- Synchro sans réseau par QR code ----------
+  // Format : G5Q1:<hash>.<0|1>.<n° personne>.<minute base 36>;...
+  const hacher = (str) => { let h = 2166136261; for (let i = 0; i < str.length; i++) { h ^= str.charCodeAt(i); h = Math.imul(h, 16777619); } return (h >>> 0).toString(36); };
+  const minute = (q) => Math.floor(new Date(q).getTime() / 60000);
+
+  function charge() {
+    const parts = Object.entries(etats).map(([id, s]) => {
+      const n = D.personnes.findIndex((p) => p.id === s.par);
+      return [hacher(id), s.fait ? 1 : 0, n < 0 ? "" : n, minute(s.quand).toString(36)].join(".");
+    });
+    return "G5Q1:" + parts.join(";");
+  }
+
+  function fusionner(txt) {
+    if (!txt.startsWith("G5Q1:")) throw new Error("Ce QR ne vient pas de l'appli G5.");
+    const parHash = {};
+    D.echeances.forEach((e) => parHash[hacher(idTache(e))] = idTache(e));
+    let changees = 0, recues = 0;
+    for (const part of txt.slice(5).split(";").filter(Boolean)) {
+      const [h, f, n, t] = part.split(".");
+      const id = parHash[h];
+      if (!id) continue;
+      recues++;
+      const m = parseInt(t, 36), loc = etats[id];
+      if (loc && minute(loc.quand) >= m) continue; // la coche locale est aussi récente : on la garde
+      const fait = f === "1";
+      if ((loc ? !!loc.fait : !!(D.echeances.find((e) => idTache(e) === id) || {}).fait) !== fait) changees++;
+      etats[id] = { fait, par: n === "" ? "" : (D.personnes[+n] || {}).id || "", quand: new Date(m * 60000).toISOString() };
+      if (D.partage_url && !enAttente.includes(id)) enAttente.push(id);
+    }
+    localStorage.setItem("g5-etats", JSON.stringify(etats));
+    localStorage.setItem("g5-en-attente", JSON.stringify(enAttente));
+    viderFile();
+    toutRendre();
+    return { recues, changees };
+  }
+
+  let flux = null, boucle = null;
+  function fermerFenetre() {
+    if (boucle) cancelAnimationFrame(boucle), boucle = null;
+    if (flux) flux.getTracks().forEach((t) => t.stop()), flux = null;
+    $("#fenetre").hidden = true; $("#fenetre-corps").innerHTML = "";
+  }
+  function ouvrirFenetre(titre, html) {
+    $("#fenetre-titre").textContent = titre; $("#fenetre-corps").innerHTML = html; $("#fenetre").hidden = false;
+  }
+
+  function montrerQr() {
+    const q = qrcode(0, "M"); q.addData(charge()); q.make();
+    const nb = Object.keys(etats).length;
+    ouvrirFenetre("Mon QR", `<div class="qr-boite">${q.createSvgTag({ cellSize: 6, margin: 2, scalable: true })}</div>
+      <p class="discret">${nb} coche${nb > 1 ? "s" : ""} de ce téléphone. L'autre téléphone ouvre Tâches, puis « Scanner un QR ». Monte la luminosité si la lecture traîne.</p>
+      <button class="principal secondaire" id="qr-vers-scan">Puis scanner le sien</button>`);
+    $("#qr-vers-scan").onclick = () => { fermerFenetre(); scannerQr(); };
+  }
+
+  async function scannerQr() {
+    if (!navigator.mediaDevices?.getUserMedia) {
+      ouvrirFenetre("Scanner", `<p>La caméra n'est pas disponible ici. Ouvre l'appli depuis son lien https (ou l'icône installée).</p>`); return;
+    }
+    ouvrirFenetre("Scanner un QR", `<div class="camera"><video id="video" playsinline muted autoplay></video><div class="viseur"></div></div><p class="discret">Vise le QR de l'autre téléphone.</p>`);
+    try {
+      flux = await navigator.mediaDevices.getUserMedia({ video: { facingMode: "environment" }, audio: false });
+    } catch (e) {
+      $("#fenetre-corps").innerHTML = `<p>Accès à la caméra refusé. Autorise-le dans les réglages du navigateur, puis réessaie.</p>`; return;
+    }
+    const video = $("#video"); video.srcObject = flux; await video.play().catch(() => {});
+    const toile = document.createElement("canvas"), ctx = toile.getContext("2d", { willReadFrequently: true });
+    const lire = () => {
+      if (!flux) return;
+      if (video.readyState >= 2 && video.videoWidth) {
+        const k = Math.min(1, 640 / Math.max(video.videoWidth, video.videoHeight));
+        toile.width = Math.round(video.videoWidth * k); toile.height = Math.round(video.videoHeight * k);
+        ctx.drawImage(video, 0, 0, toile.width, toile.height);
+        const img = ctx.getImageData(0, 0, toile.width, toile.height);
+        const code = jsQR(img.data, img.width, img.height, { inversionAttempts: "dontInvert" });
+        if (code && code.data) return resultatScan(code.data);
+      }
+      boucle = requestAnimationFrame(lire);
+    };
+    boucle = requestAnimationFrame(lire);
+  }
+
+  function resultatScan(txt) {
+    if (flux) flux.getTracks().forEach((t) => t.stop()), flux = null;
+    try {
+      const { recues, changees } = fusionner(txt);
+      if (navigator.vibrate) navigator.vibrate(80);
+      ouvrirFenetre("Synchro faite", `<p class="resultat">✓ ${recues} coche${recues > 1 ? "s" : ""} reçue${recues > 1 ? "s" : ""}, <b>${changees}</b> tâche${changees > 1 ? "s" : ""} mise${changees > 1 ? "s" : ""} à jour.</p>
+        <p class="discret">Montre maintenant ton QR à l'autre téléphone pour qu'il reçoive aussi tes coches.</p>
+        <button class="principal" id="qr-retour">Montrer mon QR</button>`);
+      $("#qr-retour").onclick = montrerQr;
+    } catch (e) {
+      ouvrirFenetre("QR non reconnu", `<p>${esc(e.message)}</p><button class="principal" id="qr-reessayer">Réessayer</button>`);
+      $("#qr-reessayer").onclick = () => { fermerFenetre(); scannerQr(); };
+    }
+  }
+
   // ---------- Onglet Bilan ----------
   function chiffres(liste, now) {
     const faites = liste.filter(estFaite).length;
@@ -324,6 +422,10 @@
   document.querySelectorAll(".barre-onglets button").forEach((b) => b.onclick = () => montrerOnglet(b.dataset.o));
   $("#vue-taches").querySelectorAll(".chip").forEach((c) => c.onclick = () => { vueTaches = c.dataset.v; rendreTaches(); });
   $("#btn-ics").onclick = exporterIcs;
+  $("#btn-montrer-qr").onclick = montrerQr;
+  $("#btn-scanner-qr").onclick = scannerQr;
+  $("#fenetre-fermer").onclick = fermerFenetre;
+  window.__g5 = { charge: () => charge(), fusionner: (t) => fusionner(t) }; // pour les tests
   $("#avance").value = localStorage.getItem("g5-avance") || "10";
   $("#avance").onchange = (e) => localStorage.setItem("g5-avance", e.target.value);
   $("#btn-notif").onclick = async () => {

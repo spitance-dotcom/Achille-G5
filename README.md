@@ -37,7 +37,11 @@ Attention aux virgules et guillemets : si la page affiche « Impossible de charg
 
 Après une mise à jour, chacun peut retélécharger le fichier `.ics` (les événements existants sont remplacés, pas dupliqués, dans la plupart des agendas).
 
-## Partage des coches entre téléphones
+## Synchro sans réseau (QR code)
+
+Dans l'onglet Tâches, carte « Synchro sans réseau » : un téléphone appuie sur **Montrer mon QR**, l'autre sur **Scanner un QR** et vise l'écran. Pour chaque tâche, la coche la plus récente gagne. Ensuite on inverse, pour que les deux aient tout. Marche sans réseau sur iPhone et Android (la caméra demande une autorisation la première fois). Bibliothèques incluses dans `vendor/` (voir `vendor/LISEZMOI.txt`).
+
+## Partage des coches entre téléphones (Google Sheet)
 
 Sans réglage, chaque téléphone garde ses propres coches. Pour que les coches soient communes à la cellule (5 minutes, une seule fois) :
 

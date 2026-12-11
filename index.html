@@ -50,6 +50,14 @@
         </div>
       </div>
       <p id="etat-partage" class="discret"></p>
+      <div class="carte synchro">
+        <h3>Synchro sans réseau</h3>
+        <p class="discret">Rapprochez deux téléphones : l'un montre son QR, l'autre le scanne. Pour chaque tâche, la coche la plus récente gagne. Puis inversez.</p>
+        <div class="deux-boutons">
+          <button class="principal" id="btn-montrer-qr">Montrer mon QR</button>
+          <button class="principal secondaire" id="btn-scanner-qr">Scanner un QR</button>
+        </div>
+      </div>
       <div id="taches" class="liste"></div>
     </section>
   </div>
@@ -108,6 +116,15 @@
   <button data-o="o-rappels"><span class="ico">🔔</span>Rappels</button>
 </nav>
 
+<div id="fenetre" class="fenetre" hidden>
+  <div class="fenetre-contenu">
+    <div class="fenetre-titre"><h3 id="fenetre-titre"></h3><button id="fenetre-fermer" aria-label="Fermer">✕</button></div>
+    <div id="fenetre-corps"></div>
+  </div>
+</div>
+
+<script src="vendor/qrcode.js"></script>
+<script src="vendor/jsQR.js"></script>
 <script src="app.js"></script>
 </body>
 </html>

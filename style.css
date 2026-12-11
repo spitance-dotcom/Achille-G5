@@ -82,3 +82,19 @@ select{background:var(--fond);color:var(--texte);border:1px solid var(--ligne);b
 .compteur{position:absolute;top:5px;left:calc(50% + 8px);background:var(--rouge);color:#fff;font-size:.85em;border-radius:999px;padding:0 5px;min-width:16px;font-weight:700}
 @media (min-width:700px){.barre-onglets{max-width:820px;margin:0 auto;border-radius:14px 14px 0 0;border:1px solid var(--ligne)}}
 @media (max-width:340px){.chip{padding:6px 9px}.reu{grid-template-columns:3em 1fr}}
+/* Synchro QR */
+.synchro{margin-bottom:10px}
+.deux-boutons{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+button.secondaire{background:var(--cyan)}
+.fenetre{position:fixed;inset:0;z-index:20;background:rgba(5,10,18,.88);display:flex;align-items:center;justify-content:center;padding:calc(12px + env(safe-area-inset-top)) 12px calc(12px + env(safe-area-inset-bottom))}
+.fenetre[hidden]{display:none}
+.fenetre-contenu{background:var(--carte);border:1px solid var(--ligne);border-radius:14px;padding:12px;width:100%;max-width:440px;max-height:100%;overflow:auto}
+.fenetre-titre{display:flex;justify-content:space-between;align-items:center;margin-bottom:8px}
+.fenetre-titre h3{margin:0}
+.fenetre-titre button{background:none;border:0;font-size:1.4em;padding:4px 8px;min-height:40px}
+.qr-boite{background:#fff;border-radius:10px;padding:10px;display:flex;justify-content:center}
+.qr-boite svg{width:100%;height:auto;max-width:360px;display:block}
+.camera{position:relative;border-radius:10px;overflow:hidden;background:#000;aspect-ratio:1/1}
+.camera video{width:100%;height:100%;object-fit:cover;display:block}
+.camera .viseur{position:absolute;inset:15%;border:3px solid var(--or);border-radius:12px;box-shadow:0 0 0 999px rgba(0,0,0,.35)}
+.resultat{font-size:1.05em;margin:10px 0}
