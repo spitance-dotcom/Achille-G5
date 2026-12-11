@@ -1,7 +1,7 @@
 // G5 · ACHILLE 2 · appli statique. Toutes les données sont dans data.json.
 (() => {
   "use strict";
-  const VERSION = "2026-12-11 v7";
+  const VERSION = "2026-12-11 v8";
   const $ = (s) => document.querySelector(s);
   const $$ = (s) => document.querySelectorAll(s);
   const pad = (n) => String(n).padStart(2, "0");
@@ -76,10 +76,12 @@
   function reunions() {
     const out = [];
     for (const j of joursExercice()) for (const r of D.battle_rhythm) {
-      if (!r.heure) continue;
-      const debut = dateLocale(j, r.heure), fin = new Date(debut.getTime() + (r.duree || 60) * 60000);
+      const x = (D.battle_rhythm_dates?.[j] || {})[r.titre] || {};
+      const rr = { ...r, ...x };
+      if (!rr.heure) continue;
+      const debut = dateLocale(j, rr.heure), fin = new Date(debut.getTime() + (rr.duree || 60) * 60000);
       const k = `reu:${j}:${r.titre}`;
-      out.push({ ...r, participants: affect[k]?.qui || r.participants, jour: j, debut, fin, cle: `${j}-${r.heure}-${r.titre}`, cleAffect: k });
+      out.push({ ...rr, participants: affect[k]?.qui || rr.participants, jour: j, debut, fin, cle: `${j}-${r.heure}-${r.titre}`, cleAffect: k });
     }
     return out;
   }
@@ -240,18 +242,12 @@
   document.addEventListener("pointercancel", finGlisse);
 
   // ---------- État de chaque mode (sert à l'accueil et aux vues) ----------
+  const dt = (x) => new Date(x.length > 10 ? x + ":00" : x + "T00:00:00");
   function etatMedot(now) {
     const ph = D.medot.phases, j = iso(now);
-    let i = ph.findIndex((p) => j >= p.debut && j <= p.fin && !(ph.indexOf(p) < ph.length - 1 && ph[ph.indexOf(p) + 1].debut === j && j > p.debut));
-    // Plusieurs phases le même jour : on prend la dernière commencée dont l'étape-clé n'est pas cochée
-    const duJour = ph.map((p, k) => ({ p, k })).filter(({ p }) => j >= p.debut && j <= p.fin);
-    if (duJour.length) i = duJour[0].k;
-    if (duJour.length > 1) {
-      const db = tacheParId("12-15-db-medot-2-div");
-      i = duJour.find(({ p }) => p.id === "decision") && db && estFaite(db) ? duJour[duJour.length - 1].k : duJour[0].k;
-    }
-    const avant = j < ph[0].debut, apres = j > ph[ph.length - 1].fin;
-    if (avant) i = -1; if (apres) i = ph.length;
+    let i = ph.findIndex((p) => now >= dt(p.debut) && now <= dt(p.fin));
+    const avant = now < dt(ph[0].debut), apres = now > dt(ph[ph.length - 1].fin);
+    if (i < 0) i = avant ? -1 : apres ? ph.length : ph.findIndex((p) => dt(p.debut) > now);
     const prochaine = D.medot.reunions.map((r) => ({ ...r, quand: dateLocale(r.date, r.heure || "23:59") })).filter((r) => r.quand >= now || (!r.heure && r.date >= j)).sort((a, b) => a.quand - b.quand)[0];
     return { i, avant, apres, prochaine };
   }
@@ -353,67 +349,116 @@
 
   // ---------- Battle rhythm en cercle ----------
   // Cadran de 12 h comme une montre : 8 h en bas à gauche, 14 h en haut à droite. Couvre 07:00 → 19:00.
-  function cadran(jour, now, live) {
+  function itemsReunions(jour) {
+    return reunions().filter((r) => r.jour === jour).map((r) => ({ debut: r.debut, fin: r.fin, titre: r.titre, court: r.titre.replace(/^Point /, ""), coul: `var(--${(r.modes || [])[0] || "or"})`, qui: r.participants }));
+  }
+  const PHASE_COUL = { "Préalable": "var(--ph-pre)", "Phase 1": "var(--ph-1)", "Phase 2": "var(--ph-2)", "DB": "var(--ph-db)" };
+  function itemsMedot(jour) {
+    return (D.medot.plan?.activites || []).filter((a) => a.date === jour).map((a) => ({ debut: dateLocale(a.date, a.debut), fin: dateLocale(a.date, a.fin), titre: a.court, court: a.court.replace(/^Phase 1 \(GPPO\)$/, "GPPO").replace(/^Préalable$/, "Préalable"), coul: PHASE_COUL[a.phase] || "var(--medot)", qui: [...a.qui, ...(a.preside && !a.qui.includes(a.preside) ? [a.preside] : [])], sem: a.sem }));
+  }
+  function itemsAto(jour) {
+    const trav = (D.ato.travail || []).filter((a) => a.date === jour).map((a) => ({ debut: dateLocale(a.date, a.debut), fin: dateLocale(a.date, a.fin), titre: a.titre, court: "ATO", coul: "var(--ato)", qui: a.qui }));
+    const reu = reunions().filter((r) => r.jour === jour && (r.modes || []).includes("ato")).map((r) => ({ debut: r.debut, fin: r.fin, titre: r.titre, court: r.titre.replace(/^Point /, ""), coul: "var(--ato-reu)", qui: r.participants }));
+    const rem = D.ato.liste.filter((x) => x.remis === jour && !x.non_joue).map((x) => { const d = dateLocale(jour, "08:00"); return { debut: new Date(d - 10 * 60000), fin: d, titre: `Remise CONOPS ${x.num}`, court: `▲ ${x.num}`, coul: "var(--or)", qui: [x.pilote] }; });
+    return [...trav, ...reu, ...rem].sort((a, b) => a.debut - b.debut);
+  }
+  function cadranItems(items, now, live, titre, sousTitre) {
     const C = 180, R = 112, L = 20;
     const ang = (d) => (((d.getHours() % 12) + d.getMinutes() / 60) / 12) * 2 * Math.PI - Math.PI / 2;
     const pt = (a, r) => [C + r * Math.cos(a), C + r * Math.sin(a)];
     const arc = (a1, a2, r) => { const [x1, y1] = pt(a1, r), [x2, y2] = pt(a2, r); const grand = (a2 - a1 + 4 * Math.PI) % (2 * Math.PI) > Math.PI ? 1 : 0; return `M${x1.toFixed(1)} ${y1.toFixed(1)} A${r} ${r} 0 ${grand} 1 ${x2.toFixed(1)} ${y2.toFixed(1)}`; };
-    const rs = reunions().filter((r) => r.jour === jour);
-    let svg = `<svg viewBox="0 0 360 360" class="cadran" role="img" aria-label="Battle rhythm">
-      <defs><filter id="lueur" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="5" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter>
-      <radialGradient id="fondc"><stop offset="0" stop-color="#1a304a"/><stop offset="1" stop-color="#0f1e30"/></radialGradient></defs>
-      <circle cx="${C}" cy="${C}" r="${R + L / 2 + 2}" fill="url(#fondc)" stroke="#25415f"/>
-      <circle cx="${C}" cy="${C}" r="${R}" fill="none" stroke="#0b1624" stroke-width="${L}"/>`;
+    let svg = `<svg viewBox="-50 0 460 360" class="cadran" role="img" aria-label="${esc(titre)}">
+      <defs><filter id="lueur" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="5" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter></defs>
+      <circle cx="${C}" cy="${C}" r="${R + L / 2 + 3}" class="c-fond"/>
+      <circle cx="${C}" cy="${C}" r="${R}" fill="none" class="c-piste" stroke-width="${L}"/>`;
     for (let k = 0; k < 12; k++) {
       const a = (k / 12) * 2 * Math.PI - Math.PI / 2, h = k < 7 ? k + 12 : k;
       const [x1, y1] = pt(a, R - L / 2 - 2), [x2, y2] = pt(a, R - L / 2 - 8), [tx, ty] = pt(a, R - L / 2 - 20);
-      svg += `<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="#3a5a7c" stroke-width="2"/><text x="${tx}" y="${ty}" class="c-heure">${pad(h)}</text>`;
+      svg += `<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" class="c-tic"/><text x="${tx}" y="${ty}" class="c-heure">${pad(h)}</text>`;
     }
     let enCours = null, suivante = null;
-    for (const r of rs) {
+    items.forEach((r, idx) => {
       const a1 = ang(r.debut), a2 = ang(r.fin);
-      const moi = concerne(r.participants);
-      const mode = (r.modes || [])[0] || "or";
-      let op = 0.85, cls = "";
+      const moi = concerne(r.qui);
+      let op = 0.9, cls = "";
       if (live) {
         const t = (r.debut - now) / 60000;
-        if (now >= r.fin) op = 0.2;
-        else if (now >= r.debut) { op = 1; cls = "actif"; enCours = enCours || r; }
-        else { op = 0.28 + 0.72 * Math.max(0, 1 - t / 240); if (t <= 30) cls = "bientot"; if (!suivante) suivante = r; }
+        if (now >= r.fin) op = 0.22;
+        else if (now >= r.debut) { op = 1; cls = "actif"; if (moi || !enCours) enCours = r; }
+        else { op = 0.3 + 0.7 * Math.max(0, 1 - t / 240); if (t <= 30) cls = "bientot"; if (!suivante && moi) suivante = r; }
       }
-      if (!moi) op *= 0.35;
-      const court = r.titre.replace(/^Point /, "");
-      const [lx, ly] = pt((a1 + a2) / 2 + (a2 < a1 ? Math.PI : 0), R + L / 2 + 16);
-      svg += `<path d="${arc(a1 + 0.015, a2 - 0.015, R)}" class="c-arc ${cls}" stroke="var(--${mode})" stroke-width="${cls === "actif" ? L + 6 : L - 2}" opacity="${op.toFixed(2)}" ${cls ? 'filter="url(#lueur)"' : ""}/>
-        <text x="${lx.toFixed(1)}" y="${ly.toFixed(1)}" class="c-lib ${cls}" opacity="${Math.max(op, 0.45).toFixed(2)}" fill="var(--${mode})">${esc(court)}</text>`;
-    }
+      if (!moi) op *= 0.3;
+      const ecart = idx % 2 ? 30 : 16;
+      const [lx, ly] = pt((a1 + a2) / 2 + (a2 < a1 ? Math.PI : 0), R + L / 2 + ecart);
+      if (r.sem) svg += `<path d="${arc(a1 + 0.01, a2 - 0.01, R + L / 2 + 4)}" class="c-sem" opacity="${Math.max(op, .4).toFixed(2)}"/>`;
+      svg += `<path d="${arc(a1 + 0.012, a2 - 0.012, R)}" class="c-arc ${cls}" stroke="${r.coul}" stroke-width="${cls === "actif" ? L + 6 : L - 2}" opacity="${op.toFixed(2)}" ${cls ? 'filter="url(#lueur)"' : ""}/>
+        <text x="${lx.toFixed(1)}" y="${ly.toFixed(1)}" text-anchor="${lx > C + 25 ? "start" : lx < C - 25 ? "end" : "middle"}" class="c-lib ${cls}" opacity="${Math.max(op, 0.5).toFixed(2)}" fill="${r.coul}">${esc(r.court)}</text>`;
+    });
     const h = now.getHours();
-    const dansCadran = live && h >= 7 && h < 19;
-    if (dansCadran) {
+    if (live && h >= 7 && h < 19) {
       const a = ang(now), [x, y] = pt(a, R + L / 2 + 4), [xb, yb] = pt(a + Math.PI, 14);
-      svg += `<line x1="${xb}" y1="${yb}" x2="${x}" y2="${y}" class="c-aiguille"/><circle cx="${x}" cy="${y}" r="5" fill="var(--or)"/><circle cx="${C}" cy="${C}" r="5" fill="var(--or)"/>`;
+      svg += `<line x1="${xb}" y1="${yb}" x2="${x}" y2="${y}" class="c-aiguille"/><circle cx="${x}" cy="${y}" r="5" class="c-point"/><circle cx="${C}" cy="${C}" r="5" class="c-point"/>`;
     }
     let l1 = "", l2 = "";
-    if (!live) { l1 = jourCourt(dateLocale(jour)); l2 = `${rs.length} réunions`; }
-    else if (enCours) { l1 = `${enCours.titre} en cours`; l2 = `jusqu'à ${hm(enCours.fin)}`; }
+    if (!live) { l1 = sousTitre || ""; l2 = pluriel(items.length, "créneau").replace("créneaus", "créneaux"); }
+    else if (enCours) { l1 = `${enCours.titre}`; l2 = `jusqu'à ${hm(enCours.fin)}`; }
     else if (suivante) { l1 = `Puis ${suivante.titre}`; l2 = delai(suivante.debut - now); }
-    else { l1 = rs.length ? "Journée terminée" : "Hors exercice"; l2 = ""; }
-    svg += `<text x="${C}" y="${C - 10}" class="c-centre">${live ? hm(now) : ""}</text>
-      <text x="${C}" y="${C + (live ? 18 : -2)}" class="c-sous">${esc(l1)}</text><text x="${C}" y="${C + (live ? 36 : 18)}" class="c-sous2">${esc(l2)}</text></svg>`;
+    else { l1 = items.length ? "Journée terminée" : "Rien ce jour"; }
+    l1 = l1.length > 20 ? l1.slice(0, 19) + "…" : l1;
+    svg += `<text x="${C}" y="${C - 40}" class="c-titre">${esc(titre)}</text>
+      <text x="${C}" y="${C - 2}" class="c-centre">${live ? hm(now) : esc(sousTitre || "")}</text>
+      <text x="${C}" y="${C + 24}" class="c-sous">${live ? esc(l1) : ""}</text><text x="${C}" y="${C + 42}" class="c-sous2">${esc(l2)}</text></svg>`;
     return svg;
   }
+  function cadran(jour, now, live) { return cadranItems(itemsReunions(jour), now, live, "Réunions", jourCourt(dateLocale(jour))); }
+
+  // Carrousel de trois cadrans : réunions, MEDOT, ATO
+  let carIndex = Number(sessionStorage.getItem("g5-car") || 0), cadJour = null;
   function blocCadran(now) {
     const js = joursExercice(), j = iso(now);
     const live = js.includes(j);
     const jour = live ? j : (j < js[0] ? js[0] : js[js.length - 1]);
-    return `<a class="bloc-cadran" href="#agenda">${cadran(jour, now, live)}${live ? "" : `<div class="discret centre-txt">Battle rhythm type · exercice du ${jj(js[0])} au ${jj(js[js.length - 1])}</div>`}</a>`;
+    const jm = cadJour && joursPlan().includes(cadJour) ? cadJour : jourMedotDefaut(now);
+    const jMedLive = jm === j;
+    const slides = [
+      { nom: "Réunions", html: cadranItems(itemsReunions(jour), now, live, "RÉUNIONS", jourCourt(dateLocale(jour))) },
+      { nom: "MEDOT", html: cadranItems(itemsMedot(jm), now, jMedLive, "MEDOT", jourCourt(dateLocale(jm))) + `<div class="seg mini">${joursPlan().map((x) => `<button class="seg-b ${x === jm ? "on" : ""}" data-cadjour="${x}">${jourCourt(dateLocale(x))}</button>`).join("")}</div>` },
+      { nom: "ATO", html: cadranItems(itemsAto(jour), now, live, "ATO", jourCourt(dateLocale(jour))) },
+    ];
+    return `<section class="carrousel"><div class="car-piste" id="piste">${slides.map((sl, k) => `<div class="car-slide" data-k="${k}">${sl.html}</div>`).join("")}</div>
+      <div class="car-points">${slides.map((sl, k) => `<button class="car-point ${k === carIndex ? "on" : ""}" data-car="${k}">${sl.nom}</button>`).join("")}</div>
+      ${live ? "" : `<div class="discret centre-txt">Exercice du ${jj(js[0])} au ${jj(js[js.length - 1])} · <a href="#agenda">Agenda</a></div>`}</section>`;
+  }
+  function majCarrousel() {
+    const piste = $("#piste"); if (!piste) return;
+    const c = piste.scrollLeft + piste.clientWidth / 2;
+    let best = 0, bestD = 1e9;
+    piste.querySelectorAll(".car-slide").forEach((sl, k) => {
+      const m = sl.offsetLeft + sl.offsetWidth / 2, d = Math.min(1, Math.abs(m - c) / sl.offsetWidth);
+      sl.style.transform = `scale(${(1 - 0.2 * d).toFixed(3)})`;
+      sl.style.opacity = (1 - 0.7 * d).toFixed(2);
+      sl.style.filter = d > 0.05 ? `blur(${(d * 2).toFixed(1)}px)` : "none";
+      if (Math.abs(m - c) < bestD) { bestD = Math.abs(m - c); best = k; }
+    });
+    if (best !== carIndex) { carIndex = best; sessionStorage.setItem("g5-car", best); }
+    document.querySelectorAll(".car-point").forEach((p, k) => p.classList.toggle("on", k === carIndex));
+  }
+  function allerSlide(k, doux = true) {
+    const piste = $("#piste"); if (!piste) return;
+    const sl = piste.querySelectorAll(".car-slide")[k]; if (!sl) return;
+    piste.scrollTo({ left: sl.offsetLeft - (piste.clientWidth - sl.offsetWidth) / 2, behavior: doux ? "smooth" : "instant" });
+  }
+  function brancherCarrousel() {
+    const piste = $("#piste"); if (!piste) return;
+    allerSlide(carIndex, false); majCarrousel();
+    piste.addEventListener("scroll", () => requestAnimationFrame(majCarrousel), { passive: true });
   }
 
   // ---------- Vues ----------
   function vueAccueil(now) {
     const m = etatMedot(now), a = etatAto(now), s = etatAssessment(now);
     const ph = D.medot.phases;
-    const phaseTxt = m.avant ? `Démarre le ${jj(ph[0].debut)}` : m.apres ? "Terminée" : `<b>${esc(ph[m.i].nom)}</b>`;
+    const phaseTxt = m.avant ? `Démarre le ${jj(ph[0].debut.slice(0, 10))}` : m.apres ? "Terminée" : `<b>${esc(ph[m.i].nom)}</b>`;
     const jaugeM = ph.map((p, k) => `<i class="${k < m.i ? "ok" : k === m.i ? "cours" : ""}"></i>`).join("");
     const jaugeA = a.liste.filter((x) => !x.non_joue).map((x) => `<i class="${x.statut === "remis" ? "ok" : x.statut === "prochain" ? "cours" : ""}"></i>`).join("");
     const jaugeS = s.es.map((e) => `<i class="${estFaite(e) ? "ok" : e === s.prochain ? "cours" : ""}"></i>`).join("");
@@ -478,15 +523,52 @@
     return `<div class="liste">${lignes.map((r) => carteReunion(r, now)).join("")}</div>`;
   }
 
+  // Planning détaillé (plan retenu), jour par jour
+  let medotJour = null;
+  const PHASE_CLS = { "Préalable": "ph-pre", "Phase 1": "ph-1", "Phase 2": "ph-2", "DB": "ph-db" };
+  function joursPlan() { return [...new Set((D.medot.plan?.activites || []).map((a) => a.date))].sort(); }
+  function jourMedotDefaut(now) {
+    const js = joursPlan(), j = iso(now);
+    return js.includes(j) ? j : js.find((x) => x > j) || js[js.length - 1];
+  }
+  function blocPlan(now) {
+    const P = D.medot.plan; if (!P) return "";
+    const js = joursPlan();
+    if (!medotJour || !js.includes(medotJour)) medotJour = jourMedotDefaut(now);
+    const chips = js.map((j) => `<button class="seg-b ${j === medotJour ? "on" : ""}" data-medotjour="${j}">${j === iso(now) ? "Auj." : jourCourt(dateLocale(j))}</button>`).join("");
+    const acts = P.activites.filter((a) => a.date === medotJour && (filtre === "tous" || a.qui.includes(filtre) || a.preside === filtre)).sort((a, b) => a.debut.localeCompare(b.debut));
+    const lignes = acts.map((a) => {
+      const d = dateLocale(a.date, a.debut), f = dateLocale(a.date, a.fin);
+      const etat = now >= f ? "passe" : now >= d ? "encours" : "";
+      const preside = a.preside === "sem" ? "SEM" : a.preside === "colonel" ? "Colonel" : personne(a.preside).nom;
+      return `<div class="act ${PHASE_CLS[a.phase] || ""} ${etat} ${a.sem ? "sem" : ""}">
+        <div class="act-h">${a.debut.replace(":", "")}<small>${a.fin.replace(":", "")}</small></div>
+        <div class="act-c"><div class="act-t">${esc(a.titre)}</div>
+          <div class="obj">${a.sem ? '<span class="badge-sem">SEM</span> ' : ""}Préside : ${esc(preside)}${a.gppo ? " · avec les correspondants" : ""}</div>
+          <div class="act-l">→ ${esc(a.livrable)}</div>${tags(a.qui)}</div></div>`;
+    }).join("");
+    const rep = P.repartition.map((r) => `<div class="rep"><span class="tag" style="--c:${personne(r.qui).couleur}">${esc(personne(r.qui).nom)}</span><span>${esc(r.role)}</span></div>`).join("");
+    return `<section><h2>${esc(P.nom)}</h2><div class="carte plan-c">
+        <div class="objectif">${esc(P.objectif)}</div><div class="obj">${esc(P.principe)}</div>
+        <div class="reps">${rep}</div></div></section>
+      <section><h2>Programme${filtre === "tous" ? "" : " de " + esc(personne(filtre).nom)}</h2>
+        <div class="seg">${chips}</div>
+        <div class="legende"><span class="ph-pre">Préalable</span><span class="ph-1">Phase 1</span><span class="ph-2">Phase 2</span><span class="ph-db">DB</span><span class="sem-l">Devant le SEM</span></div>
+        <div class="liste">${lignes || '<p class="discret">Rien ce jour pour ce filtre.</p>'}</div>
+        <p class="discret">Correspondants ${esc(P.correspondants)}</p></section>`;
+  }
+
   function vueMedot(now) {
     const m = etatMedot(now), ph = D.medot.phases;
     const cours = ph[m.i];
-    const grand = m.avant ? `Démarre le ${jj(ph[0].debut)}` : m.apres ? "MEDOT terminée" : esc(cours.nom);
+    const grand = m.avant ? `Démarre le ${jj(ph[0].debut.slice(0, 10))}` : m.apres ? "MEDOT terminée" : esc(cours.nom);
     const petit = [m.avant || m.apres ? "MEDOT 2 DIV" : `Phase en cours · ${m.i + 1}/${ph.length}`, cours ? esc(cours.objet) : esc(D.medot.but)];
     const prochaine = m.prochaine ? `${m.prochaine.titre} · ${jourCourt(dateLocale(m.prochaine.date))}${m.prochaine.heure ? " " + m.prochaine.heure.replace(":", "") : ", heure à fixer"}` : "";
     const frise = ph.map((p, k) => {
       const cls = k < m.i ? "faite" : k === m.i ? "cours" : "";
-      const dates = p.debut === p.fin ? jourCourt(dateLocale(p.debut)) : `${jourCourt(dateLocale(p.debut))} → ${jourCourt(dateLocale(p.fin))}`;
+      const d1 = p.debut.slice(0, 10), d2 = p.fin.slice(0, 10), h1 = p.debut.slice(11).replace(":", ""), h2 = p.fin.slice(11).replace(":", "");
+      const hh = (h) => h && h !== "0000" && h !== "2359" ? " " + h : "";
+      const dates = d1 === d2 ? `${jourCourt(dateLocale(d1))}${hh(h1) && hh(h2) ? hh(h1) + " → " + h2 : ""}` : `${jourCourt(dateLocale(d1))}${hh(h1)} → ${jourCourt(dateLocale(d2))}${hh(h2)}`;
       return `<div class="phase ${cls}"><div class="rail"><div class="point"></div><div class="trait"></div></div>
         <div class="corps"><div class="carte"><div class="dates">${dates}</div><b>${esc(p.nom)}</b>${k === m.i ? '<span class="etiquette">en cours</span>' : ""}
         <div class="obj">${esc(p.objet)}</div>${k === m.i || cls === "" ? `<ul>${p.etapes.map((x) => `<li>${esc(x)}</li>`).join("")}</ul>` : ""}</div></div></div>`;
@@ -496,7 +578,7 @@
       return { ...r, jour: r.date, debut, fin: debut ? new Date(debut.getTime() + 90 * 60000) : r.date < iso(now) ? new Date(0) : null };
     });
     const taches = D.echeances.filter((e) => e.mode === "medot" && concerne(e.qui));
-    return bandeau("medot", grand, petit, prochaine ? "Prochaine : " + esc(prochaine) : "") + pileMode("medot", now) + `
+    return bandeau("medot", grand, petit, prochaine ? "Prochaine : " + esc(prochaine) : "") + blocPlan(now) + pileMode("medot", now) + `
       <section><h2>Planning jusqu'à l'OPORD 2 DIV</h2><div class="frise">${frise}</div>
         <p class="discret">${esc(D.medot.note || "")}</p></section>
       <section><h2>Grandes réunions MEDOT</h2><div class="liste">${reus.map((r) => carteReunion(r, now, true)).join("") || '<p class="discret">Aucune pour ce filtre.</p>'}</div></section>
@@ -619,6 +701,7 @@
     const f = { accueil: vueAccueil, medot: vueMedot, ato: vueAto, assessment: vueAssessment, agenda: vueAgenda, taches: vueToutesTaches, bilan: vueBilan, rappels: vueRappels, revue: vueRevue, demain: vueDemain }[vue] || vueAccueil;
     const y = window.scrollY;
     $("#vue").innerHTML = f(now);
+    brancherCarrousel();
     window.scrollTo(0, y);
     $("#titre-vue").textContent = VUES[vue]?.titre || "G5";
     $("#retour").hidden = vue === "accueil";
@@ -637,10 +720,13 @@
 
   // Délégation des clics
   document.addEventListener("click", (ev) => {
-    const b = ev.target.closest("[data-filtre],[data-jour],[data-vt],[data-action],[data-aff],[data-planjour],[data-suppr],.bascule button");
+    const b = ev.target.closest("[data-filtre],[data-jour],[data-vt],[data-action],[data-aff],[data-planjour],[data-medotjour],[data-cadjour],[data-car],[data-suppr],.bascule button");
     if (!b) return;
     if (b.dataset.aff) { basculerAffect(b.dataset.aff, b.dataset.p); return; }
     if (b.dataset.planjour) { planJour = b.dataset.planjour; rendre(); return; }
+    if (b.dataset.medotjour) { medotJour = b.dataset.medotjour; rendre(); return; }
+    if (b.dataset.cadjour) { cadJour = b.dataset.cadjour; rendre(); return; }
+    if (b.dataset.car) { allerSlide(+b.dataset.car); return; }
     if (b.dataset.suppr) { supprimerTache(b.dataset.suppr); return; }
     if (b.dataset.filtre) { filtre = b.dataset.filtre; localStorage.setItem("g5-filtre", filtre); rendre(); return; }
     if (b.dataset.jour) { jourChoisi = b.dataset.jour; rendre(); return; }
