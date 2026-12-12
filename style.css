@@ -428,3 +428,51 @@ h2{font-size:13px;font-weight:400;color:var(--discret);text-transform:uppercase;
 /* voile sombre en bas pour la lisibilité et grain très léger */
 body::after{content:"";position:fixed;inset:0;z-index:-2;pointer-events:none;background:radial-gradient(120% 80% at 50% 0%,transparent 40%,rgba(0,0,0,.55) 100%)}
 .mode{padding-right:38px}
+
+/* ===================== v13 : version ordinateur (barre latérale façon iPad / Mac) ===================== */
+.barre-onglets .marque{display:none}
+@media (min-width:1000px){
+  :root{--lat:248px}
+  .barre-onglets{top:0;bottom:0;right:auto;width:var(--lat);display:flex;flex-direction:column;gap:2px;padding:calc(18px + env(safe-area-inset-top)) 12px 18px;border-top:0;border-right:.5px solid var(--ligne)}
+  .barre-onglets .marque{display:flex;align-items:center;gap:10px;padding:4px 8px 18px;font-weight:700;font-size:17px;color:var(--texte)}
+  .marque small{display:block;font-size:12px;font-weight:400;color:var(--discret)}
+  .marque-ico{width:36px;height:36px;border-radius:9px;object-fit:cover}
+  .barre-onglets a{flex-direction:row;justify-content:flex-start;gap:12px;min-height:40px;padding:0 10px;border-radius:9px;font-size:15px;font-weight:500;color:var(--texte)}
+  .barre-onglets a .ico{width:22px;height:22px;color:var(--teinte)}
+  .barre-onglets a:hover{background:rgba(255,255,255,.05)}
+  .barre-onglets a.actif,.barre-onglets a[data-v].actif{background:rgba(118,118,128,.28);color:var(--texte)}
+  header,main{margin-left:calc(var(--lat) + max(24px,(100vw - var(--lat) - 1180px) / 2));margin-right:max(24px,(100vw - var(--lat) - 1180px) / 2);max-width:1180px}
+  header{padding:28px 8px 4px}
+  .nav-haut{display:none}
+  h1{font-size:34px}
+  main{padding:4px 8px 48px}
+  /* Accueil : les trois journées côte à côte, nettes */
+  .acc-grille{display:grid;grid-template-columns:minmax(0,1.35fr) minmax(0,1fr);grid-template-areas:"modes pile" "modes pret" "maint outils" "maint .";column-gap:24px;align-items:start}
+  .acc-grille>.modes{grid-area:modes;grid-template-columns:repeat(2,1fr)}
+  .acc-grille>.zone-pret{grid-area:pret}
+  .acc-grille>.zone-pile{grid-area:pile}
+  .acc-grille>.zone-maint{grid-area:maint}
+  .acc-grille>.zone-outils{grid-area:outils}
+  .zone-pile>section{margin-top:18px}
+  .zone-maint .grille-cartes{grid-template-columns:1fr}
+  .mode{transition:background .15s}.mode:hover{background:rgba(44,44,48,.85)!important}
+  .ligne-ios:hover{background:rgba(255,255,255,.05)}
+  /* Feuille du bas → panneau centré façon macOS */
+  .fenetre{align-items:center}
+  .fenetre-contenu{border-radius:16px;max-height:86vh;padding-bottom:18px}
+  .fenetre-contenu::before{display:none}
+}
+@media (min-width:1000px) and (max-width:1199px){
+  .acc-grille{grid-template-columns:1fr 1fr}
+  .acc-grille>.modes{grid-template-columns:1fr}
+}
+@media (min-width:1200px){
+  .car-piste{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;overflow:visible;padding:0;margin:0}
+  .car-slide{transform:none!important;opacity:1!important;filter:none!important}
+  .car-points{display:none}
+  .carrousel .seg.mini{max-width:420px}
+}
+@media (min-width:1000px) and (max-width:1199px){
+  .car-piste{margin:0;padding:0 calc(50% - 220px)}
+  .car-slide{flex:0 0 440px}
+}

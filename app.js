@@ -1,7 +1,7 @@
 // G5 · ACHILLE 2 · appli statique. Toutes les données sont dans data.json.
 (() => {
   "use strict";
-  const VERSION = "2026-12-11 v12";
+  const VERSION = "2026-12-12 v14";
   const $ = (s) => document.querySelector(s);
   const $$ = (s) => document.querySelectorAll(s);
   const pad = (n) => String(n).padStart(2, "0");
@@ -489,10 +489,10 @@
   }
   function majCarrousel() {
     const piste = $("#piste"); if (!piste) return;
-    const c = piste.scrollLeft + piste.clientWidth / 2;
+    const c = piste.scrollLeft + piste.clientWidth / 2, base = piste.getBoundingClientRect().left - piste.scrollLeft;
     let best = 0, bestD = 1e9;
     piste.querySelectorAll(".car-slide").forEach((sl, k) => {
-      const m = sl.offsetLeft + sl.offsetWidth / 2, d = Math.min(1, Math.abs(m - c) / sl.offsetWidth);
+      const rc = sl.getBoundingClientRect(), m = rc.left - base + rc.width / 2, d = Math.min(1, Math.abs(m - c) / sl.offsetWidth);
       sl.style.transform = `scale(${(1 - 0.2 * d).toFixed(3)})`;
       sl.style.opacity = (1 - 0.7 * d).toFixed(2);
       sl.style.filter = d > 0.05 ? `blur(${(d * 2).toFixed(1)}px)` : "none";
@@ -504,7 +504,8 @@
   function allerSlide(k, doux = true) {
     const piste = $("#piste"); if (!piste) return;
     const sl = piste.querySelectorAll(".car-slide")[k]; if (!sl) return;
-    piste.scrollTo({ left: sl.offsetLeft - (piste.clientWidth - sl.offsetWidth) / 2, behavior: doux ? "smooth" : "instant" });
+    const rc = sl.getBoundingClientRect(), g = rc.left + rc.width / 2 - piste.getBoundingClientRect().left + piste.scrollLeft;
+    piste.scrollTo({ left: g - piste.clientWidth / 2, behavior: doux ? "smooth" : "instant" });
   }
   function brancherCarrousel() {
     const piste = $("#piste"); if (!piste) return;
@@ -522,7 +523,7 @@
     const jaugeS = s.es.map((e) => `<i class="${estFaite(e) ? "ok" : e === s.prochain ? "cours" : ""}"></i>`).join("");
     const retards = D.echeances.filter((e) => concerne(e.qui) && !estFaite(e) && limite(e) < now).length;
     const pl = etatPlan(now);
-    return blocCadran(now) + `
+    return blocCadran(now) + `<div class="acc-grille">
       <div class="modes">
         <a class="mode" href="#medot" style="--m:var(--medot)"><div class="nom-mode">MEDOT</div><div class="sous">${esc(D.medot.but)}</div>
           <div class="etat">Phase : ${phaseTxt}</div>
@@ -542,17 +543,17 @@
       </div>
       ${(() => { const p = pretDemain(["ato", "assessment"], now); if (!p.es.length) return "";
         const ok = p.prets === p.es.length;
-        return `<section><a class="pret ${ok ? "ok" : "ko"} lien-pret" href="#revue"><div><div class="petit">Prêt pour demain, ${jourCourt(dateLocale(p.dm))} ? ATO et assessment</div>
+        return `<section class="zone-pret"><a class="pret ${ok ? "ok" : "ko"} lien-pret" href="#revue"><div><div class="petit">Prêt pour demain, ${jourCourt(dateLocale(p.dm))} ? ATO et assessment</div>
           <div class="grand">${ok ? "✓ Tout est prêt" : `${p.es.length - p.prets} sur ${p.es.length} pas encore prêt${p.es.length - p.prets > 1 ? "s" : ""}`}</div></div><span class="bouton-revue">Revue ⇆</span></a></section>`; })()}
-      ${pile(moi ? aTraiter(null, now, moi) : aTraiter(null, now), now, moi ? `Mes tâches à traiter · ${esc(personne(moi).nom)}` : "À traiter · toute la cellule", "Rien à traiter d'ici demain soir")}
-      <section><h2>Maintenant</h2><div class="grille-cartes">${cartesMaintenant(now)}</div></section>
-      <section><h2>Outils</h2><div class="groupe-ios">
+      <div class="zone-pile">${pile(moi ? aTraiter(null, now, moi) : aTraiter(null, now), now, moi ? `Mes tâches à traiter · ${esc(personne(moi).nom)}` : "À traiter · toute la cellule", "Rien à traiter d'ici demain soir")}</div>
+      <section class="zone-maint"><h2>Maintenant</h2><div class="grille-cartes">${cartesMaintenant(now)}</div></section>
+      <section class="zone-outils"><h2>Outils</h2><div class="groupe-ios">
         <a class="ligne-ios" href="#agenda"><span class="ic" style="background:#ff9f0a"><svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="8"/><path d="M12 7.5V12l3 2"/></svg></span><span class="lib">Battle rhythm</span><span class="chev" aria-hidden="true"></span></a>
         <a class="ligne-ios" href="#taches"><span class="ic" style="background:#ff453a"><svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m5 12 4 4 10-10"/></svg></span><span class="lib">Toutes les tâches</span>${retards ? `<span class="badge-ios">${retards}</span>` : ""}<span class="chev" aria-hidden="true"></span></a>
         <a class="ligne-ios" href="#bilan"><span class="ic" style="background:#30d158"><svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 20V10M12 20V4M19 20v-7"/></svg></span><span class="lib">Bilan</span><span class="chev" aria-hidden="true"></span></a>
         <a class="ligne-ios" href="#" data-action="qr"><span class="ic" style="background:#0a84ff"><svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="4" width="6" height="6" rx="1"/><rect x="14" y="4" width="6" height="6" rx="1"/><rect x="4" y="14" width="6" height="6" rx="1"/><path d="M14 14h2v2h-2zM18 18h2v2h-2zM14 18h2M18 14h2"/></svg></span><span class="lib">Partager par QR code</span><span class="chev" aria-hidden="true"></span></a>
         <a class="ligne-ios" href="#rappels"><span class="ic" style="background:#8e8e93"><svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M12 3v2.5M12 18.5V21M3 12h2.5M18.5 12H21M5.6 5.6l1.8 1.8M16.6 16.6l1.8 1.8M5.6 18.4l1.8-1.8M16.6 7.4l1.8-1.8"/></svg></span><span class="lib">Réglages et rappels</span><span class="chev" aria-hidden="true"></span></a>
-      </div></section>
+      </div></section></div>
       <p class="discret" style="text-align:center;margin-top:18px">Données du ${D.maj.split("-").reverse().join("/")} · ${esc(D.exercice.note || "")}<br>Version de l'appli : ${VERSION}</p>`;
   }
 
