@@ -1,7 +1,7 @@
 // G5 · ACHILLE 2 · appli statique. Toutes les données sont dans data.json.
 (() => {
   "use strict";
-  const VERSION = "2026-12-11 v11";
+  const VERSION = "2026-12-11 v12";
   const $ = (s) => document.querySelector(s);
   const $$ = (s) => document.querySelectorAll(s);
   const pad = (n) => String(n).padStart(2, "0");
@@ -32,7 +32,7 @@
   const sauverPerso = () => localStorage.setItem("g5-perso", JSON.stringify(perso));
 
   const VUES = {
-    accueil: { titre: "G5 · ACHILLE 2" },
+    accueil: { titre: "Aujourd'hui" },
     medot: { titre: "MEDOT 2 DIV", couleur: "var(--medot)" },
     ato: { titre: "ATO · CONOPS", couleur: "var(--ato)" },
     assessment: { titre: "Assessment", couleur: "var(--assessment)" },
@@ -450,24 +450,18 @@
 
   // ---------- Ambiance jour / nuit ----------
   // Le ciel suit l'heure : nuit étoilée, aube, ciel de jour, coucher de soleil. Clins d'œil au repas et à l'apéro.
-  const CIEL = [ // heure, haut, milieu, bas, étoiles, nébuleuse
-    [0, "#05060f", "#0b0b24", "#120a24", 1, 1], [5, "#05060f", "#0b0b24", "#120a24", 1, 1],
-    [6.5, "#1b1440", "#5b2a5e", "#d9736a", 0.45, 0.5], [8, "#0f2a52", "#1c4f86", "#3f7fb5", 0.05, 0.18],
-    [12, "#0c3566", "#1a5ea0", "#3d8fd0", 0, 0.12], [16, "#13305c", "#2b4f8a", "#6f7fb5", 0, 0.15],
-    [18, "#2a1a4f", "#7a3b6b", "#f08a4b", 0.12, 0.35], [19.5, "#140f33", "#3a1f55", "#6b2f5a", 0.6, 0.7],
-    [21, "#05060f", "#0b0b24", "#120a24", 1, 1], [24, "#05060f", "#0b0b24", "#120a24", 1, 1]];
-  const MOMENTS = [ // début, fin (heures), emoji, texte
-    [6.5, 8.5, "☕", "Café du matin, le BUB est à 0800"],
-    [11.75, 13.5, "🍽️", "L'heure du repas approche"],
-    [17.75, 19.75, "🍺", "Bientôt l'heure de boire un coup"],
-    [21, 24, "🌙", "Bonne nuit, ça reprend demain"], [0, 5, "🌙", "Il est tard, repose-toi"]];
+  const CIEL = [ // heure, haut, milieu, bas, étoiles, aurore
+    [0, "#000000", "#04040c", "#07061a", 1, 0.9], [5, "#000000", "#04040c", "#07061a", 1, 0.9],
+    [6.5, "#06040f", "#1a0f2c", "#3a1d33", 0.5, 1], [8.5, "#030812", "#0a1a33", "#12305a", 0.15, 0.8],
+    [12, "#030914", "#0b2140", "#173f6e", 0.08, 0.75], [16, "#05081a", "#14204a", "#2c2f66", 0.12, 0.8],
+    [18, "#07040f", "#211232", "#4a2338", 0.3, 1], [19.5, "#030208", "#0e0a22", "#1c1036", 0.7, 0.95],
+    [21, "#000000", "#04040c", "#07061a", 1, 0.9], [24, "#000000", "#04040c", "#07061a", 1, 0.9]];
   const mix = (a, b, t) => { const x = (h) => parseInt(h.slice(1), 16); const A = x(a), B = x(b); const c = (s) => Math.round(((A >> s) & 255) * (1 - t) + ((B >> s) & 255) * t); return `rgb(${c(16)},${c(8)},${c(0)})`; };
   function heureAmbiance(n) {
     const force = new URLSearchParams(location.search).get("ambiance"); // ex. ?ambiance=18:10 pour prévisualiser
     if (force && /^\d{1,2}:\d{2}$/.test(force)) { const [h, m] = force.split(":").map(Number); return h + m / 60; }
     return n.getHours() + n.getMinutes() / 60;
   }
-  function momentDe(h) { return MOMENTS.find(([a, b]) => h >= a && h < b); }
   function ambiance(n) {
     const h = heureAmbiance(n);
     let i = CIEL.findIndex((k, j) => h >= k[0] && h < CIEL[j + 1][0]); if (i < 0) i = 0;
@@ -476,25 +470,8 @@
     r.setProperty("--ciel1", mix(a1, a2, t)); r.setProperty("--ciel2", mix(b1, b2, t)); r.setProperty("--ciel3", mix(c1, c2, t));
     r.setProperty("--neb", (n1 + (n2 - n1) * t).toFixed(2));
     window.__etoiles = e1 + (e2 - e1) * t;
-    // Soleil ou lune sur un arc
-    const astre = document.getElementById("astre");
-    if (astre) {
-      const jour = h >= 6.5 && h < 19, p = jour ? (h - 6.5) / 12.5 : ((h + 24 - 19) % 24) / 11.5;
-      astre.className = jour ? "soleil" : "lune";
-      astre.style.left = `${(8 + p * 84).toFixed(1)}%`;
-      astre.style.top = `${(9 - Math.sin(p * Math.PI) * 5).toFixed(1)}%`;
-    }
-    const clin = document.getElementById("clin"), m = momentDe(h);
-    if (clin) {
-      const e = m && m[2] !== "🌙" && m[2] !== "☕" ? m[2] : "";
-      if (clin.dataset.e !== e) { clin.dataset.e = e; clin.textContent = e; }
-      clin.classList.toggle("on", !!e);
-    }
   }
-  function blocMoment(now) {
-    const m = momentDe(heureAmbiance(now));
-    return m ? `<div class="moment"><span class="moment-e">${m[2]}</span>${esc(m[3])}</div>` : "";
-  }
+
 
   // Carrousel de trois cadrans : la journée de Simon, de Flo et d'Alex
   let carIndex = Number(sessionStorage.getItem("g5-car") || 0), cadJour = null;
@@ -545,7 +522,7 @@
     const jaugeS = s.es.map((e) => `<i class="${estFaite(e) ? "ok" : e === s.prochain ? "cours" : ""}"></i>`).join("");
     const retards = D.echeances.filter((e) => concerne(e.qui) && !estFaite(e) && limite(e) < now).length;
     const pl = etatPlan(now);
-    return blocMoment(now) + blocCadran(now) + `
+    return blocCadran(now) + `
       <div class="modes">
         <a class="mode" href="#medot" style="--m:var(--medot)"><div class="nom-mode">MEDOT</div><div class="sous">${esc(D.medot.but)}</div>
           <div class="etat">Phase : ${phaseTxt}</div>
@@ -569,12 +546,12 @@
           <div class="grand">${ok ? "✓ Tout est prêt" : `${p.es.length - p.prets} sur ${p.es.length} pas encore prêt${p.es.length - p.prets > 1 ? "s" : ""}`}</div></div><span class="bouton-revue">Revue ⇆</span></a></section>`; })()}
       ${pile(moi ? aTraiter(null, now, moi) : aTraiter(null, now), now, moi ? `Mes tâches à traiter · ${esc(personne(moi).nom)}` : "À traiter · toute la cellule", "Rien à traiter d'ici demain soir")}
       <section><h2>Maintenant</h2><div class="grille-cartes">${cartesMaintenant(now)}</div></section>
-      <section><div class="raccourcis">
-        <a class="raccourci" href="#agenda"><span class="ico">◷</span>Agenda</a>
-        <a class="raccourci" href="#taches"><span class="ico">☑</span>Tâches${retards ? ` <span class="pastille-rouge">${retards}</span>` : ""}</a>
-        <a class="raccourci" href="#bilan"><span class="ico">▤</span>Bilan</a>
-        <a class="raccourci" href="#rappels"><span class="ico">⚙︎</span>Réglages</a>
-        <a class="raccourci" href="#" data-action="qr"><span class="ico">⇄</span>QR</a>
+      <section><h2>Outils</h2><div class="groupe-ios">
+        <a class="ligne-ios" href="#agenda"><span class="ic" style="background:#ff9f0a"><svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="8"/><path d="M12 7.5V12l3 2"/></svg></span><span class="lib">Battle rhythm</span><span class="chev" aria-hidden="true"></span></a>
+        <a class="ligne-ios" href="#taches"><span class="ic" style="background:#ff453a"><svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m5 12 4 4 10-10"/></svg></span><span class="lib">Toutes les tâches</span>${retards ? `<span class="badge-ios">${retards}</span>` : ""}<span class="chev" aria-hidden="true"></span></a>
+        <a class="ligne-ios" href="#bilan"><span class="ic" style="background:#30d158"><svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 20V10M12 20V4M19 20v-7"/></svg></span><span class="lib">Bilan</span><span class="chev" aria-hidden="true"></span></a>
+        <a class="ligne-ios" href="#" data-action="qr"><span class="ic" style="background:#0a84ff"><svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="4" width="6" height="6" rx="1"/><rect x="14" y="4" width="6" height="6" rx="1"/><rect x="4" y="14" width="6" height="6" rx="1"/><path d="M14 14h2v2h-2zM18 18h2v2h-2zM14 18h2M18 14h2"/></svg></span><span class="lib">Partager par QR code</span><span class="chev" aria-hidden="true"></span></a>
+        <a class="ligne-ios" href="#rappels"><span class="ic" style="background:#8e8e93"><svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M12 3v2.5M12 18.5V21M3 12h2.5M18.5 12H21M5.6 5.6l1.8 1.8M16.6 16.6l1.8 1.8M5.6 18.4l1.8-1.8M16.6 7.4l1.8-1.8"/></svg></span><span class="lib">Réglages et rappels</span><span class="chev" aria-hidden="true"></span></a>
       </div></section>
       <p class="discret" style="text-align:center;margin-top:18px">Données du ${D.maj.split("-").reverse().join("/")} · ${esc(D.exercice.note || "")}<br>Version de l'appli : ${VERSION}</p>`;
   }
@@ -780,7 +757,7 @@
   }
   const MOIS = ["janv.", "févr.", "mars", "avr.", "mai", "juin", "juil.", "août", "sept.", "oct.", "nov.", "déc."];
   const JOURS_L = ["dimanche", "lundi", "mardi", "mercredi", "jeudi", "vendredi", "samedi"];
-  function horloge() { const n = new Date(); $("#horloge").innerHTML = `${JOURS_L[n.getDay()]} ${n.getDate()} ${MOIS[n.getMonth()]}<b>${hm(n)}</b>`; ambiance(n); }
+  function horloge() { const n = new Date(); $("#horloge").innerHTML = `G5 · Achille 2 · ${JOURS_L[n.getDay()]} ${n.getDate()} ${MOIS[n.getMonth()]} · <b>${hm(n)}</b>`; ambiance(n); }
 
   function rendre() {
     if (!D) return;
@@ -1121,13 +1098,13 @@
   function taille() {
     const r = Math.min(2, devicePixelRatio || 1);
     W = innerWidth; H = innerHeight; c.width = W * r; c.height = H * r; ctx.setTransform(r, 0, 0, r, 0, 0);
-    const n = Math.round(W * H / 2600);
+    const n = Math.round(W * H / 3600);
     etoiles = Array.from({ length: n }, () => {
       // Plus d'étoiles le long d'une bande diagonale : la voie lactée
-      const t = Math.random(), bande = Math.random() < 0.55;
+      const t = Math.random(), bande = Math.random() < 0.35;
       const x = bande ? t * W : Math.random() * W;
       const y = bande ? H * 0.15 + t * H * 0.6 + (Math.random() - 0.5) * H * 0.22 : Math.random() * H;
-      return { x, y, r: Math.random() * 1.3 + 0.2, p: Math.random() * 6.28, v: 0.4 + Math.random() * 1.6, t: TEINTES[Math.random() * TEINTES.length | 0] };
+      return { x, y, r: Math.random() * 0.9 + 0.15, p: Math.random() * 6.28, v: 0.4 + Math.random() * 1.6, t: TEINTES[Math.random() * TEINTES.length | 0] };
     });
   }
   function dessiner(ms) {
@@ -1143,7 +1120,7 @@
       ctx.beginPath(); ctx.arc(e.x, e.y, e.r, 0, 6.28); ctx.fill();
     }
     if (!calme) {
-      if (!filante && (window.__etoiles ?? 1) > 0.5 && Math.random() < 0.004) filante = { x: Math.random() * W * 0.7, y: Math.random() * H * 0.4, vx: 7 + Math.random() * 4, vy: 3 + Math.random() * 2, vie: 1 };
+      if (!filante && (window.__etoiles ?? 1) > 0.5 && Math.random() < 0.0015) filante = { x: Math.random() * W * 0.7, y: Math.random() * H * 0.4, vx: 7 + Math.random() * 4, vy: 3 + Math.random() * 2, vie: 1 };
       if (filante) {
         const f = filante, g = ctx.createLinearGradient(f.x, f.y, f.x - f.vx * 12, f.y - f.vy * 12);
         g.addColorStop(0, `rgba(255,255,255,${f.vie})`); g.addColorStop(1, "rgba(255,255,255,0)");

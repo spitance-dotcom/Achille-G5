@@ -329,15 +329,6 @@ select{background:var(--carte2);color:var(--texte);border:0;border-radius:8px;pa
     radial-gradient(45% 35% at 65% 75%,rgba(255,94,168,.18),transparent 70%),
     radial-gradient(60% 18% at 50% 50%,rgba(255,255,255,.06),transparent 70%);
   animation:derive 60s ease-in-out infinite alternate, teinte 40s linear infinite}
-#astre{position:fixed;z-index:-2;width:70px;height:70px;margin:-35px 0 0 -35px;border-radius:50%;pointer-events:none;opacity:.55;transition:left 60s linear,top 60s linear,background 20s,box-shadow 20s}
-#astre.soleil{background:radial-gradient(circle,#fff6d5 0,#ffd36b 45%,rgba(255,170,60,0) 70%);box-shadow:0 0 70px 30px rgba(255,190,90,.18)}
-#astre.lune{width:44px;height:44px;margin:-22px 0 0 -22px;background:radial-gradient(circle at 35% 35%,#fbfbff 0,#d7dcf0 55%,#aab3d6 100%);box-shadow:0 0 40px 10px rgba(200,210,255,.18),inset -8px -6px 0 rgba(0,0,30,.18)}
-#clin{position:fixed;z-index:-1;right:6%;top:96px;font-size:40px;opacity:0;transform:translateY(10px) rotate(-8deg);transition:opacity 3s,transform 3s;pointer-events:none;filter:drop-shadow(0 0 14px rgba(255,200,80,.5))}
-#clin.on{opacity:.9;transform:none;animation:flotte 5s ease-in-out infinite}
-@keyframes flotte{0%,100%{transform:translateY(0) rotate(-6deg)}50%{transform:translateY(-8px) rotate(6deg)}}
-.moment{display:flex;align-items:center;gap:8px;justify-content:center;margin:10px auto 0;font-size:14px;font-weight:600;color:var(--texte);background:var(--carte);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);border-radius:999px;padding:6px 14px;width:max-content;max-width:100%;box-shadow:var(--ombre);animation:apparait .8s both}
-.moment-e{font-size:18px}
-.horloge b{margin-left:8px;color:var(--texte);font-weight:600;font-variant-numeric:tabular-nums}
 .c-heure-live{font-size:34px}
 @keyframes derive{0%{transform:translate(0,0) rotate(0deg) scale(1)}100%{transform:translate(-4%,3%) rotate(8deg) scale(1.08)}}
 @keyframes teinte{0%{filter:hue-rotate(0deg)}50%{filter:hue-rotate(35deg)}100%{filter:hue-rotate(0deg)}}
@@ -347,11 +338,8 @@ header,.barre-onglets{background:var(--verre)}
 .carte-fond{background:rgba(34,36,64,.5)}
 .grille-chiffres div,.reglages{background:rgba(0,0,0,.25)}
 .fenetre-contenu{background:#0d0e22}
-h1{background:linear-gradient(90deg,#fff,#d9c8ff 40%,#9fd8ff 70%,#fff);-webkit-background-clip:text;background-clip:text;color:transparent;background-size:200% 100%;animation:reflet 12s linear infinite}
-@keyframes reflet{to{background-position:200% 0}}
 .mode{transition:transform .2s}
 .mode:active{transform:scale(.98)}
-.mode .nom-mode{text-shadow:0 0 18px color-mix(in srgb,var(--m) 55%,transparent)}
 .modes .mode{animation:apparait .5s both}
 .modes .mode:nth-child(2){animation-delay:.06s}.modes .mode:nth-child(3){animation-delay:.12s}.modes .mode:nth-child(4){animation-delay:.18s}
 @keyframes apparait{from{opacity:0;transform:translateY(10px)}}
@@ -370,3 +358,73 @@ h1{background:linear-gradient(90deg,#fff,#d9c8ff 40%,#9fd8ff 70%,#fff);-webkit-b
 .c-heure{fill:rgba(255,255,255,.45)}
 .c-tic{stroke:rgba(255,255,255,.25)}
 .c-tic.fort{stroke:rgba(255,255,255,.6);stroke-width:2}
+
+/* ===================== v12 : épuré façon app iPhone (référence Boomer mobile) ===================== */
+:root{--teinte:#ff9f0a;--carte:rgba(28,28,30,.78);--carte2:rgba(118,118,128,.24);--ligne:rgba(84,84,88,.55);--discret:#98989f;--ombre:none;--verre:rgba(22,22,24,.72)}
+body{background:#000}
+/* Grand titre iOS, qui défile avec la page */
+header{position:relative;background:none!important;backdrop-filter:none;-webkit-backdrop-filter:none;border:0;padding:calc(8px + env(safe-area-inset-top)) max(18px,env(safe-area-inset-right)) 2px max(18px,env(safe-area-inset-left));max-width:760px;margin:0 auto}
+.nav-haut{min-height:30px;display:flex;align-items:center}
+.retour{display:inline-flex;align-items:center;gap:5px;font-size:17px;font-weight:400;color:var(--teinte);padding:4px 8px 4px 0;margin-left:-2px}
+.retour svg{width:11px;height:19px}
+.retour[hidden]{display:none}
+h1{font-size:clamp(30px,8.4vw,34px);font-weight:700;letter-spacing:-.4px;margin:2px 0 2px;color:var(--texte);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.horloge{font-size:15px;font-weight:400;color:var(--discret);margin:0 0 4px}
+.horloge b{font-weight:600;color:var(--texte);font-variant-numeric:tabular-nums}
+main{padding-left:max(18px,env(safe-area-inset-left));padding-right:max(18px,env(safe-area-inset-right))}
+/* Barre d'onglets iOS : icônes au trait, une seule teinte active */
+.barre-onglets{background:var(--verre)!important;backdrop-filter:saturate(180%) blur(20px);-webkit-backdrop-filter:saturate(180%) blur(20px);border-top:.5px solid var(--ligne);padding:4px 4px max(8px,env(safe-area-inset-bottom))}
+.barre-onglets a{font-size:10px;font-weight:500;letter-spacing:.01em;color:#8e8e93;min-height:50px;gap:3px;padding:4px 0 0}
+.barre-onglets .ico{width:26px;height:26px;font-size:0}
+.barre-onglets a.actif,.barre-onglets a[data-v].actif{color:var(--teinte)}
+.barre-onglets a.actif .ico{stroke-width:2.2}
+/* Cartes : gris système, plus de lueurs */
+.carte,.mode,.bandeau,.pret,.act,.swipe-carte,.carte-fond,table.bilan-modes{background:var(--carte)!important;box-shadow:none!important;border:0}
+.mode,.bandeau{border-radius:16px}
+.mode::before,.bandeau::before{display:none}
+.mode::after{content:"";top:50%;right:16px;width:8px;height:8px;margin-top:-6px;border:solid #5a5a5f;border-width:0 2.5px 2.5px 0;transform:rotate(-45deg)}
+.mode .nom-mode{font-size:20px;font-weight:700;letter-spacing:-.2px;color:var(--texte);display:flex;align-items:center;gap:8px}
+.mode .nom-mode::before{content:"";width:10px;height:10px;border-radius:3px;background:var(--m);flex:none}
+.modes .mode{animation:none}
+.mode .mini-jauge i{height:4px}
+section{margin-top:26px}
+h2{font-size:13px;font-weight:400;color:var(--discret);text-transform:uppercase;letter-spacing:.02em;margin:0 16px 7px}
+.swipe-carte{background:#1c1c1e!important}
+.fenetre-contenu{background:#1c1c1e}
+/* Liste groupée iOS (menus) */
+.groupe-ios{background:var(--carte);backdrop-filter:blur(16px);-webkit-backdrop-filter:blur(16px);border-radius:12px;overflow:hidden}
+.ligne-ios{display:flex;align-items:center;gap:12px;min-height:48px;padding:0 14px;color:var(--texte);position:relative;font-size:17px}
+.ligne-ios+.ligne-ios::before{content:"";position:absolute;top:0;left:56px;right:0;border-top:.5px solid var(--ligne)}
+.ligne-ios:active{background:rgba(255,255,255,.06)}
+.ligne-ios .ic{width:30px;height:30px;border-radius:7px;display:grid;place-items:center;flex:none}
+.ligne-ios .ic svg{width:18px;height:18px}
+.ligne-ios .lib{flex:1}
+.badge-ios{background:#ff453a;color:#fff;font-size:13px;font-weight:600;border-radius:999px;min-width:22px;height:22px;padding:0 7px;display:grid;place-items:center}
+.chev{width:8px;height:8px;border:solid #5a5a5f;border-width:0 2.2px 2.2px 0;transform:rotate(-45deg);margin-right:4px}
+/* Contrôles segmentés iOS */
+.seg{background:rgba(118,118,128,.24);border-radius:9px}
+.seg-b{border-radius:7px;font-weight:500;color:var(--texte)}
+.seg-b.on{background:#636366;box-shadow:0 3px 8px rgba(0,0,0,.12)}
+.car-point{color:var(--discret);font-weight:500}
+.car-point.on{background:rgba(118,118,128,.3);color:var(--texte)}
+/* Cadran : plus sobre */
+.c-fond{filter:none;fill:rgba(18,18,22,.82)}
+.c-halo{opacity:.5}
+
+/* ---------- Fond : aurore lente sur nuit profonde, teinte selon l'heure ---------- */
+.nebuleuse{inset:0;background:linear-gradient(180deg,var(--ciel1,#000) 0%,var(--ciel2,#04040c) 55%,var(--ciel3,#07061a) 100%)}
+.nebuleuse::before,.nebuleuse::after{content:"";position:absolute;inset:-25%;opacity:var(--neb,1);filter:blur(40px);will-change:transform}
+.nebuleuse::before{background:
+    radial-gradient(38% 22% at 30% 22%,rgba(94,92,230,.30),transparent 70%),
+    radial-gradient(30% 20% at 72% 30%,rgba(10,132,255,.20),transparent 70%),
+    radial-gradient(34% 18% at 55% 12%,rgba(48,209,88,.10),transparent 70%);
+  animation:aurore1 48s ease-in-out infinite alternate}
+.nebuleuse::after{background:
+    radial-gradient(36% 24% at 70% 78%,rgba(191,90,242,.20),transparent 70%),
+    radial-gradient(30% 20% at 22% 70%,rgba(255,55,95,.10),transparent 70%);
+  animation:aurore2 64s ease-in-out infinite alternate}
+@keyframes aurore1{0%{transform:translate(0,0) rotate(0) scale(1)}50%{transform:translate(4%,2%) rotate(6deg) scale(1.08)}100%{transform:translate(-3%,4%) rotate(-4deg) scale(1.02)}}
+@keyframes aurore2{0%{transform:translate(0,0) scale(1)}100%{transform:translate(-5%,-3%) scale(1.12)}}
+/* voile sombre en bas pour la lisibilité et grain très léger */
+body::after{content:"";position:fixed;inset:0;z-index:-2;pointer-events:none;background:radial-gradient(120% 80% at 50% 0%,transparent 40%,rgba(0,0,0,.55) 100%)}
+.mode{padding-right:38px}
