@@ -1,6 +1,6 @@
 // Cache hors ligne. data.json : réseau d'abord, cache en secours.
-const CACHE = "g5-br-v12";
-const FICHIERS = ["./", "index.html", "style.css", "app.js", "data.json", "manifest.webmanifest", "icon.svg", "icon-192.png", "icon-512.png", "vendor/qrcode.js", "vendor/jsQR.js"];
+const CACHE = "g5-br-v13";
+const FICHIERS = ["./", "index.html", "style.css", "app.js", "data.json", "manifest.webmanifest", "icon-180.png", "icon-192.png", "icon-512.png", "vendor/qrcode.js", "vendor/jsQR.js"];
 self.addEventListener("install", (e) => { e.waitUntil(caches.open(CACHE).then((c) => c.addAll(FICHIERS))); self.skipWaiting(); });
 self.addEventListener("activate", (e) => {
   e.waitUntil(caches.keys().then((ks) => Promise.all(ks.filter((k) => k !== CACHE).map((k) => caches.delete(k)))));
